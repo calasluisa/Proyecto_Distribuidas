@@ -9,6 +9,12 @@ async function login(req, res) {
     res.json({ message: 'Inicio de sesión exitoso', ...resultado });
 }
 
+//POST /api/auth/registro
+async function registro(req, res) {
+    const resultado = await authService.registrar(req.body, contexto(req));
+    res.status(201).json({ message: 'Cuenta creada', ...resultado });
+}
+
 //PUT /api/auth/contrasena
 async function establecerContrasena(req, res) {
     res.json(await authService.establecerContrasena(req.body, contexto(req)));
@@ -43,7 +49,7 @@ async function callbackGoogle(req, res, next) {
         return res.redirect(googleOAuth.redireccionFrontend({ ticket }));
     } catch (err) {
         if (err instanceof HttpError) {
-            return res.redirect(googleOAuth.redireccionFrontend({ error: 'failed' }));
+            return res.redirect(googleOAuth.redireccionFrontend({ error: err.status === 403 ? 'personal' : 'failed' }));
         }
         return next(err);
     }
@@ -53,4 +59,4 @@ function intercambiarTicketGoogle(req, res) {
     res.json(authService.consumirTicketGoogle(req.body && req.body.ticket));
 }
 
-module.exports = { login, establecerContrasena, perfil, iniciarGoogle, callbackGoogle, intercambiarTicketGoogle };
+module.exports = { login, registro, establecerContrasena, perfil, iniciarGoogle, callbackGoogle, intercambiarTicketGoogle };

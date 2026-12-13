@@ -7,10 +7,16 @@ const HttpError = require('../utils/HttpError');
 const { Validador, texto, esCorreo, idDeRuta } = require('../utils/validar');
 const { esContrasenaValida, MENSAJE_CONTRASENA } = require('../utils/validarContrasena');
 
-const ROLES = ['admin', 'recepcionista', 'cliente'];
+//el admin solo crea personal
+const ROLES = ['admin', 'recepcionista'];
 const COSTO_BCRYPT = 10;
 
-const listar = () => Usuario.listar();
+function listar(tipo) {
+    if (tipo === 'personal') return Usuario.listarPersonal();
+    if (tipo === 'clientes') return Usuario.listarClientes();
+    if (tipo !== undefined) throw HttpError.badRequest('El tipo debe ser personal o clientes');
+    return Usuario.listar();
+}
 
 async function obtener(idTexto) {
     const u = await Usuario.porId(idDeRuta(idTexto, 'id del usuario'));
@@ -24,13 +30,17 @@ async function crear(datos, ctx) {
     const v = new Validador();
     if (nuevo.nombre.length < 3 || nuevo.nombre.length > 100) v.error('nombre', 'El nombre debe tener entre 3 y 100 caracteres');
     if (!esCorreo(nuevo.correo) || nuevo.correo.length > 100) v.error('correo', 'Ingrese un correo válido de hasta 100 caracteres');
-    if (!ROLES.includes(nuevo.rol)) v.error('rol', `El rol debe ser: ${ROLES.join(' o ')}`);
+    if (!ROLES.includes(nuevo.rol)) {
+        v.error('rol', 'Solo se crean cuentas de administrador o recepcionista. Los clientes crean su propia cuenta.');
+    }
     if (!esContrasenaValida(d.contrasena)) v.error('contrasena', MENSAJE_CONTRASENA);
     v.verificar('Revise los datos del usuario');
 
     const passwordHash = await bcrypt.hash(d.contrasena, COSTO_BCRYPT);
     const id = await transaccion(async (conn) => {
-        if (await Usuario.porCorreoConHash(nuevo.correo, conn)) throw HttpError.conflict('El correo ya está registrado');
+        const existente = await Usuario.porCorreoConHash(nuevo.correo, conn);
+        if (existente && existente.rol === 'cliente') throw HttpError.conflict('Ese correo pertenece a una cuenta de cliente');
+        if (existente) throw HttpError.conflict('El correo ya está registrado');
         const nuevoId = await Usuario.crear(conn, { ...nuevo, passwordHash });
         await auditoria.registrar(conn, ctx, {
             accion: 'crear', entidad: 'usuario', entidadId: nuevoId,
@@ -45,6 +55,12 @@ async function crear(datos, ctx) {
 async function actualizar(idTexto, datos, ctx) {
     const id = idDeRuta(idTexto, 'id del usuario');
     const d = datos || {};
+    const previo = await Usuario.porId(id);
+    if (!previo) throw HttpError.notFound('El usuario no existe');
+    //cliente: solo activar
+    if (previo.rol === 'cliente' && Object.keys(d).some((k) => k !== 'activo')) {
+        throw HttpError.badRequest('De una cuenta de cliente solo se puede activar o desactivar');
+    }
     const cambios = {};
     const v = new Validador();
     if (d.nombre !== undefined) {
@@ -57,7 +73,7 @@ async function actualizar(idTexto, datos, ctx) {
     }
     if (d.rol !== undefined) {
         cambios.rol = d.rol;
-        if (!ROLES.includes(d.rol)) v.error('rol', `El rol debe ser: ${ROLES.join(' o ')}`);
+        if (!ROLES.includes(d.rol)) v.error('rol', 'El rol del personal debe ser admin o recepcionista');
     }
     if (d.activo !== undefined) {
         if (typeof d.activo !== 'boolean') v.error('activo', 'El campo activo debe ser true o false');
@@ -80,8 +96,10 @@ async function actualizar(idTexto, datos, ctx) {
     await transaccion(async (conn) => {
         const actual = await Usuario.porId(id, conn);
         if (!actual) throw HttpError.notFound('El usuario no existe');
-        if (cambios.correo && cambios.correo !== actual.correo && await Usuario.porCorreoConHash(cambios.correo, conn)) {
-            throw HttpError.conflict('El correo ya está registrado');
+        if (cambios.correo && cambios.correo !== actual.correo) {
+            const otro = await Usuario.porCorreoConHash(cambios.correo, conn);
+            if (otro && otro.rol === 'cliente') throw HttpError.conflict('Ese correo pertenece a una cuenta de cliente');
+            if (otro) throw HttpError.conflict('El correo ya está registrado');
         }
         await Usuario.actualizar(conn, id, cambios);
         if (actual.rol === 'admin' && await Usuario.contarAdminsActivos(conn) === 0) {

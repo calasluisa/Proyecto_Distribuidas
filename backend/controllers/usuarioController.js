@@ -1,9 +1,9 @@
 const usuarioService = require('../services/usuarioService');
 const contexto = require('../utils/contexto');
 
-//GET /api/usuarios
+//GET /api/usuarios?tipo=personal|clientes
 async function listar(req, res) {
-    res.json(await usuarioService.listar());
+    res.json(await usuarioService.listar(req.query.tipo));
 }
 
 //GET /api/usuarios/:id

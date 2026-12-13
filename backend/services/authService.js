@@ -3,9 +3,11 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { pool, transaccion } = require('../config/db');
 const Usuario = require('../models/Usuario');
+const Cliente = require('../models/Cliente');
+const realtime = require('./realtime');
 const auditoria = require('./auditoriaService');
 const HttpError = require('../utils/HttpError');
-const { Validador, texto } = require('../utils/validar');
+const { Validador, texto, esCorreo } = require('../utils/validar');
 const { esContrasenaValida, MENSAJE_CONTRASENA } = require('../utils/validarContrasena');
 const logger = require('../logger').modulo('auth');
 
@@ -22,9 +24,21 @@ const publico = (u, metodoAutenticacion = 'password') => ({
     metodoAutenticacion, contrasenaConfigurada: !!u.contrasenaConfigurada,
 });
 
+//cambia con la contraseña
+const huella = (hash) => crypto.createHash('sha256').update(String(hash)).digest('base64url').slice(0, 16);
+
+const ACCESOS = ['cliente', 'personal'];
+const MENSAJE_ACCESO = {
+    cliente: 'Esta cuenta es del personal del hotel. Use el acceso del personal.',
+    personal: 'Esta es una cuenta de cliente. Use el acceso de clientes.',
+};
+const esDelAcceso = (rol, acceso) => (acceso === 'cliente' ? rol === 'cliente' : rol !== 'cliente');
+
 //firma el token
 function firmar(usuario, metodoAutenticacion = 'password') {
-    return jwt.sign({ id: usuario.id, nombre: usuario.nombre, rol: usuario.rol, metodoAutenticacion }, secreto(), {
+    const datos = { id: usuario.id, nombre: usuario.nombre, rol: usuario.rol, metodoAutenticacion };
+    if (usuario.passwordHash) datos.h = huella(usuario.passwordHash);
+    return jwt.sign(datos, secreto(), {
         expiresIn: process.env.JWT_EXPIRA || '8h',
     });
 }
@@ -35,6 +49,7 @@ async function login(datos, ctx = {}) {
     const v = new Validador();
     if (!correo) v.error('correo', 'El correo es obligatorio');
     if (!contrasena) v.error('contrasena', 'La contraseña es obligatoria');
+    if (datos && datos.acceso !== undefined && !ACCESOS.includes(datos.acceso)) v.error('acceso', 'El acceso debe ser cliente o personal');
     v.verificar('Correo y contraseña son obligatorios');
 
     const usuario = await Usuario.porCorreoConHash(correo);
@@ -50,6 +65,8 @@ async function login(datos, ctx = {}) {
         });
         throw HttpError.unauthorized('Credenciales inválidas');
     }
+    //entrada equivocada
+    if (datos.acceso && !esDelAcceso(usuario.rol, datos.acceso)) throw HttpError.forbidden(MENSAJE_ACCESO[datos.acceso]);
 
     await auditoria.registrar(pool, { ...ctx, usuario }, {
         accion: 'login', entidad: 'usuario', entidadId: usuario.id, descripcion: `${usuario.nombre} inició sesión`,
@@ -86,6 +103,28 @@ async function loginGoogle(perfil, ctx = {}) {
     if (!usuario || !usuario.activo) {
         throw HttpError.unauthorized('La cuenta no existe o está desactivada.');
     }
+    //Google solo para clientes
+    if (usuario.rol !== 'cliente') {
+        await auditoria.registrar(pool, ctx, {
+            accion: 'login_google_rechazado', entidad: 'usuario', entidadId: usuario.id,
+            descripcion: `Se rechazó Google para la cuenta del personal ${correo}`,
+        });
+        throw HttpError.forbidden('Las cuentas del personal inician sesión con correo y contraseña.');
+    }
+
+    //Google prueba el correo
+    let contrasenaAnulada = false;
+    if (!creado && usuario.contrasenaConfigurada && !await Usuario.usoGoogle(usuario.id)) {
+        const passwordHash = await bcrypt.hash(crypto.randomBytes(32).toString('base64url'), 10);
+        await Usuario.actualizar(pool, usuario.id, { passwordHash, contrasenaConfigurada: 0 });
+        usuario = { ...usuario, passwordHash, contrasenaConfigurada: false };
+        contrasenaAnulada = true;
+        realtime.desconectarUsuario(usuario.id);
+        await auditoria.registrar(pool, { ...ctx, usuario }, {
+            accion: 'reclamar_cuenta', entidad: 'usuario', entidadId: usuario.id,
+            descripcion: `${correo} confirmó su correo con Google; se anuló la contraseña anterior`,
+        });
+    }
 
     if (creado) {
         await auditoria.registrar(pool, { ...ctx, usuario }, {
@@ -102,7 +141,37 @@ async function loginGoogle(perfil, ctx = {}) {
         descripcion: `${usuario.nombre} inició sesión con Google`,
     });
 
-    return { token: firmar(usuario, 'google'), usuario: publico(usuario, 'google') };
+    return { token: firmar(usuario, 'google'), usuario: publico(usuario, 'google'), contrasenaAnulada };
+}
+
+//cuenta de cliente sin Google
+async function registrar(datos, ctx = {}) {
+    const d = datos || {};
+    const nombre = texto(d.nombre).replace(/\s+/g, ' ');
+    const correo = texto(d.correo).toLowerCase();
+    const v = new Validador();
+    if (nombre.length < 3 || nombre.length > 100) v.error('nombre', 'El nombre debe tener entre 3 y 100 caracteres');
+    if (!esCorreo(correo) || correo.length > 100) v.error('correo', 'Ingrese un correo válido de hasta 100 caracteres');
+    if (!esContrasenaValida(d.contrasena)) v.error('contrasena', MENSAJE_CONTRASENA);
+    v.verificar('Revise los datos de la cuenta');
+
+    const passwordHash = await bcrypt.hash(d.contrasena, 10);
+    const usuario = await transaccion(async (conn) => {
+        if (await Usuario.porCorreoConHash(correo, conn)) {
+            throw HttpError.conflict('Ya existe una cuenta con ese correo. Inicie sesión o continúe con Google.');
+        }
+        //no vincular datos ajenos
+        if (await Cliente.porCorreo(correo, conn)) {
+            throw HttpError.conflict('Este correo ya está registrado en el hotel. Para usarlo, continúe con Google con ese correo o acérquese a recepción.');
+        }
+        const id = await Usuario.crear(conn, { nombre, correo, passwordHash, rol: 'cliente', contrasenaConfigurada: 1 });
+        const nuevo = { id, nombre, correo, rol: 'cliente', contrasenaConfigurada: true, passwordHash };
+        await auditoria.registrar(conn, { ...ctx, usuario: nuevo }, {
+            accion: 'registro_cliente', entidad: 'usuario', entidadId: id, descripcion: `${correo} creó su cuenta de cliente`,
+        });
+        return nuevo;
+    });
+    return { token: firmar(usuario), usuario: publico(usuario) };
 }
 
 async function establecerContrasena(datos, ctx) {
@@ -135,7 +204,7 @@ async function establecerContrasena(datos, ctx) {
             descripcion: `${usuario.nombre} actualizó su contraseña`,
             detalle: { metodoAutenticacion: usuarioSesion.metodoAutenticacion },
         });
-        return { ...usuario, contrasenaConfigurada: true };
+        return { ...usuario, passwordHash, contrasenaConfigurada: true };
     });
 
     return {
@@ -182,6 +251,10 @@ async function usuarioDeToken(token) {
     }
     const usuario = await Usuario.porId(datos.id);
     if (!usuario || !usuario.activo) throw HttpError.unauthorized('El usuario no existe o está desactivado');
+    //contraseña cambio despues
+    if (datos.h && huella(await Usuario.hashDe(usuario.id)) !== datos.h) {
+        throw HttpError.unauthorized('La sesión ya no es válida, inicie sesión de nuevo');
+    }
     const metodoAutenticacion = datos.metodoAutenticacion === 'google'
         || (usuario.rol === 'cliente' && !usuario.contrasenaConfigurada)
         ? 'google'
@@ -190,5 +263,5 @@ async function usuarioDeToken(token) {
 }
 
 module.exports = {
-    login, loginGoogle, establecerContrasena, crearTicketGoogle, consumirTicketGoogle, usuarioDeToken, firmar,
+    login, loginGoogle, registrar, establecerContrasena, crearTicketGoogle, consumirTicketGoogle, usuarioDeToken, firmar,
 };

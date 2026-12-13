@@ -18,6 +18,37 @@ async function listar(db = pool) {
     return filas.map(normalizar);
 }
 
+async function listarPersonal(db = pool) {
+    const [filas] = await db.query(`${SELECT_USUARIO} WHERE rol <> 'cliente' ORDER BY rol, nombre`);
+    return filas.map(normalizar);
+}
+
+//origen y perfil vinculado
+async function listarClientes(db = pool) {
+    const [filas] = await db.query(`
+        SELECT u.id, u.nombre, u.correo, u.rol, u.activo, u.contrasena_configurada AS contrasenaConfigurada,
+               u.creado_en AS creadoEn,
+               EXISTS(SELECT 1 FROM auditoria a WHERE a.entidad = 'usuario' AND a.entidad_id = u.id
+                      AND a.accion = 'usuario_google_creado') AS creadoConGoogle,
+               EXISTS(SELECT 1 FROM auditoria a WHERE a.entidad = 'usuario' AND a.entidad_id = u.id
+                      AND a.accion = 'login_google') AS usaGoogle,
+               (SELECT c.cedula FROM clientes c WHERE LOWER(c.correo) = LOWER(u.correo) ORDER BY c.id LIMIT 1) AS cedula
+        FROM usuarios u WHERE u.rol = 'cliente' ORDER BY u.nombre`);
+    return filas.map((f) => ({ ...normalizar(f), creadoConGoogle: !!f.creadoConGoogle, usaGoogle: !!f.usaGoogle }));
+}
+
+async function hashDe(id, db = pool) {
+    const [filas] = await db.query('SELECT password_hash AS passwordHash FROM usuarios WHERE id = ?', [id]);
+    return filas[0] ? filas[0].passwordHash : null;
+}
+
+//ya entro con Google
+async function usoGoogle(id, db = pool) {
+    const [filas] = await db.query(
+        "SELECT 1 FROM auditoria WHERE entidad = 'usuario' AND entidad_id = ? AND accion = 'login_google' LIMIT 1", [id]);
+    return filas.length > 0;
+}
+
 async function porId(id, db = pool) {
     const [filas] = await db.query(`${SELECT_USUARIO} WHERE id = ?`, [id]);
     return normalizar(filas[0]);
@@ -62,4 +93,7 @@ async function contarAdminsActivos(db = pool) {
     return filas[0].n;
 }
 
-module.exports = { listar, porId, porCorreoConHash, crear, actualizar, eliminar, contarAdminsActivos };
+module.exports = {
+    listar, listarPersonal, listarClientes, porId, porCorreoConHash, hashDe, usoGoogle,
+    crear, actualizar, eliminar, contarAdminsActivos,
+};

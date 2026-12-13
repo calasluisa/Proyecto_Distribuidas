@@ -186,8 +186,8 @@ async function main() {
 
     console.log('\n11. Eliminar usuarios');
     const correoTmp = `temporal${Date.now()}@hotelsync.com`;
-    const tmp = await api(tAdmin, 'POST', '/usuarios', { nombre: 'Usuario Temporal', correo: correoTmp, contrasena: 'Tempo!26', rol: 'cliente' });
-    comprobar('el admin puede crear usuarios con rol cliente', tmp.status === 201 && tmp.body.rol === 'cliente', tmp.body.message);
+    const tmp = await api(tAdmin, 'POST', '/usuarios', { nombre: 'Usuario Temporal', correo: correoTmp, contrasena: 'Tempo!26', rol: 'recepcionista' });
+    comprobar('el admin crea una cuenta del personal', tmp.status === 201 && tmp.body.rol === 'recepcionista', tmp.body.message);
     const tTmp = await login(correoTmp, 'Tempo!26');
     const recBorra = await api(tAna, 'DELETE', `/usuarios/${tmp.body.id}`);
     comprobar('un recepcionista no puede eliminar usuarios (403)', recBorra.status === 403, recBorra.status);
@@ -248,8 +248,8 @@ async function main() {
 
     console.log('\n14. Perfil fijo del cliente');
     const correoCli = `cliente${Date.now()}@correo.com`;
-    await api(tAdmin, 'POST', '/usuarios', { nombre: 'Cliente Prueba', correo: correoCli, contrasena: 'Cliente#26', rol: 'cliente' });
-    const tCli = await login(correoCli, 'Cliente#26');
+    const reg = await api(null, 'POST', '/auth/registro', { nombre: 'Cliente Prueba', correo: correoCli, contrasena: 'Cliente#26' });
+    const tCli = reg.body.token;
     const sinPerfil = await api(tCli, 'GET', '/perfil');
     comprobar('antes de reservar no tiene perfil', sinPerfil.status === 200 && sinPerfil.body.perfil === null, JSON.stringify(sinPerfil.body));
     const cedCli = cedulaDePrueba();
@@ -268,6 +268,7 @@ async function main() {
     comprobar('recepción no puede cambiar el correo de una cuenta Google (409)', recepCorreo.status === 409, recepCorreo.status);
     const ajena = await api(tCli, 'GET', '/clientes');
     comprobar('un cliente no accede a la lista de clientes (403)', ajena.status === 403, ajena.status);
+    await api(tAdmin, 'DELETE', `/usuarios/${reg.body.usuario.id}`);
 
     console.log('\n15. Gestión de habitaciones');
     const crearRecep = await api(tAna, 'POST', '/habitaciones', { pisoId: 1, tipoId: 1 });
@@ -300,6 +301,49 @@ async function main() {
     }
     const borradas = await Promise.all([n1, n2].map((n) => api(tAdmin, 'DELETE', `/habitaciones/${n.body.id}`)));
     comprobar('una habitación sin reservas se elimina', borradas.every((b) => b.status === 200), borradas.map((b) => b.status).join(', '));
+
+    console.log('\n16. Accesos separados de clientes y personal');
+    const correoReg = `registro${Date.now()}@correo.com`;
+    const conRol = await api(null, 'POST', '/auth/registro', { nombre: 'Cuenta Nueva', correo: correoReg, contrasena: 'Cliente#26', rol: 'admin' });
+    comprobar('el registro siempre crea un cliente aunque pida otro rol', conRol.status === 201 && conRol.body.usuario.rol === 'cliente', conRol.body.message);
+    const repetido = await api(null, 'POST', '/auth/registro', { nombre: 'Otra', correo: correoReg, contrasena: 'Cliente#26' });
+    comprobar('no se registra dos veces el mismo correo (409)', repetido.status === 409, repetido.status);
+    const delHotel = await api(null, 'POST', '/auth/registro', { nombre: 'Laura', correo: `laura${sfx}@correo.com`, contrasena: 'Cliente#26' });
+    comprobar('no se registra con el correo de un cliente del hotel (409)', delHotel.status === 409, delHotel.status);
+    const debil = await api(null, 'POST', '/auth/registro', { nombre: 'Débil', correo: `debil${Date.now()}@correo.com`, contrasena: 'abc' });
+    comprobar('el registro exige una contraseña válida (400)', debil.status === 400, debil.status);
+    const personalEnClientes = await api(null, 'POST', '/auth/login', { correo: 'ana@hotelsync.com', contrasena: 'Recep123*', acceso: 'cliente' });
+    comprobar('el personal no entra por el acceso de clientes (403)', personalEnClientes.status === 403, personalEnClientes.status);
+    const clienteEnPersonal = await api(null, 'POST', '/auth/login', { correo: correoReg, contrasena: 'Cliente#26', acceso: 'personal' });
+    comprobar('un cliente no entra por el acceso del personal (403)', clienteEnPersonal.status === 403, clienteEnPersonal.status);
+    const malaClave = await api(null, 'POST', '/auth/login', { correo: 'ana@hotelsync.com', contrasena: 'mala', acceso: 'cliente' });
+    comprobar('con contraseña errónea el mensaje sigue siendo genérico (401)', malaClave.status === 401 && malaClave.body.message === 'Credenciales inválidas', malaClave.body.message);
+    const buenAcceso = await api(null, 'POST', '/auth/login', { correo: correoReg, contrasena: 'Cliente#26', acceso: 'cliente' });
+    comprobar('el cliente entra por su acceso', buenAcceso.status === 200, buenAcceso.status);
+    const adminCliente = await api(tAdmin, 'POST', '/usuarios', { nombre: 'No Permitido', correo: `np${Date.now()}@correo.com`, contrasena: 'Tempo!26', rol: 'cliente' });
+    comprobar('el admin no crea cuentas de cliente (400)', adminCliente.status === 400, adminCliente.status);
+    const personalConCorreoCliente = await api(tAdmin, 'POST', '/usuarios', { nombre: 'Copia', correo: correoReg, contrasena: 'Tempo!26', rol: 'recepcionista' });
+    comprobar('no se crea personal con el correo de un cliente (409)', personalConCorreoCliente.status === 409, personalConCorreoCliente.body.message);
+    const idReg = conRol.body.usuario.id;
+    const ascender = await api(tAdmin, 'PUT', `/usuarios/${idReg}`, { rol: 'recepcionista' });
+    comprobar('un cliente no se convierte en personal (400)', ascender.status === 400, ascender.status);
+    const listaPersonal = (await api(tAdmin, 'GET', '/usuarios?tipo=personal')).body;
+    const listaClientes = (await api(tAdmin, 'GET', '/usuarios?tipo=clientes')).body;
+    comprobar('cada cuenta aparece en una sola lista',
+        listaPersonal.every((u) => u.rol !== 'cliente') && listaClientes.every((u) => u.rol === 'cliente')
+        && listaClientes.some((u) => u.id === idReg) && !listaPersonal.some((u) => u.id === idReg), `${listaPersonal.length}/${listaClientes.length}`);
+    const tReg = conRol.body.token;
+    const desactivar = await api(tAdmin, 'PUT', `/usuarios/${idReg}`, { activo: false });
+    const yaNo = await api(tReg, 'GET', '/auth/perfil');
+    comprobar('el admin desactiva una cuenta de cliente y su sesión deja de servir', desactivar.status === 200 && yaNo.status === 401, yaNo.status);
+    const correoRec = `rec${Date.now()}@hotelsync.com`;
+    const rec = await api(tAdmin, 'POST', '/usuarios', { nombre: 'Recepción Temporal', correo: correoRec, contrasena: 'Tempo!26', rol: 'recepcionista' });
+    const tRec = await login(correoRec, 'Tempo!26');
+    await api(tAdmin, 'PUT', `/usuarios/${rec.body.id}`, { contrasena: 'Nueva!2026' });
+    const tokenAnterior = await api(tRec, 'GET', '/auth/perfil');
+    comprobar('si cambia la contraseña, las sesiones anteriores dejan de servir (401)', tokenAnterior.status === 401, tokenAnterior.status);
+    await api(tAdmin, 'DELETE', `/usuarios/${rec.body.id}`);
+    await api(tAdmin, 'DELETE', `/usuarios/${idReg}`);
 
     //cancelar reservas de prueba
     for (const id of creadas) await api(tAdmin, 'PATCH', `/reservas/${id}/cancelar`, { motivo: 'limpieza de pruebas' });
