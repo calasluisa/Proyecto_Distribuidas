@@ -58,4 +58,19 @@ async function actualizar(req, res) {
     res.json(await habitacionService.actualizar(req.params.id, req.body, contexto(req)));
 }
 
-module.exports = { listar, disponibles, catalogos, obtener, cambiarEstado, crear, actualizar };
+//DELETE /api/habitaciones/:id (admin)
+async function eliminar(req, res) {
+    res.json(await habitacionService.eliminar(req.params.id, contexto(req)));
+}
+
+//GET /api/habitaciones/gestion (admin)
+async function gestion(req, res) {
+    res.json(await habitacionService.gestion());
+}
+
+//POST /api/habitaciones/pisos (admin)
+async function crearPiso(req, res) {
+    res.status(201).json(await habitacionService.crearPiso(contexto(req)));
+}
+
+module.exports = { listar, disponibles, catalogos, obtener, cambiarEstado, crear, actualizar, eliminar, gestion, crearPiso };

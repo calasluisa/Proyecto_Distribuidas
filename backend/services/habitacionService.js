@@ -3,8 +3,9 @@ const Habitacion = require('../models/Habitacion');
 const Reserva = require('../models/Reserva');
 const auditoria = require('./auditoriaService');
 const realtime = require('./realtime');
+const lockService = require('./lockService');
 const HttpError = require('../utils/HttpError');
-const { Validador, texto, esEntero, idDeRuta } = require('../utils/validar');
+const { Validador, esEntero, idDeRuta } = require('../utils/validar');
 const { hoy, esFecha } = require('../utils/fechas');
 
 const ESTADOS = ['disponible', 'reservada', 'ocupada', 'limpieza', 'mantenimiento'];
@@ -161,30 +162,51 @@ async function cambiarEstado(habitacionId, accion, ctx) {
     return { habitacion: habitaciones.find((h) => h.id === habitacionId), habitaciones, reserva };
 }
 
-//validar habitacion
-async function validarHabitacion(datos) {
-    const numero = texto(datos && datos.numero);
-    const pisoId = datos && datos.pisoId;
-    const tipoId = datos && datos.tipoId;
-    const v = new Validador();
-    if (!/^\d{1,10}$/.test(numero)) v.error('numero', 'El número de habitación debe tener entre 1 y 10 dígitos');
-    if (!esEntero(pisoId)) v.error('pisoId', 'El piso es obligatorio');
-    if (!esEntero(tipoId)) v.error('tipoId', 'El tipo de habitación es obligatorio');
-    v.verificar();
-    const { pisos, tipos } = await catalogos();
-    if (!pisos.some((p) => p.id === pisoId)) v.error('pisoId', 'El piso no existe');
-    if (!tipos.some((t) => t.id === tipoId)) v.error('tipoId', 'El tipo de habitación no existe');
-    v.verificar();
-    return { numero, pisoId, tipoId };
+const ORDINALES = ['Primer', 'Segundo', 'Tercer', 'Cuarto', 'Quinto', 'Sexto', 'Séptimo', 'Octavo', 'Noveno', 'Décimo'];
+const nombrePiso = (n) => (n <= ORDINALES.length ? `${ORDINALES[n - 1]} piso` : `Piso ${n}`);
+
+//piso mas siguiente libre
+function siguienteNumero(piso, usados) {
+    const ocupados = new Set(usados);
+    for (let n = 1; n <= 99; n++) {
+        const numero = `${piso}${String(n).padStart(2, '0')}`;
+        if (!ocupados.has(numero)) return numero;
+    }
+    return null;
 }
 
+//pisos, tipos y habitaciones
+async function gestion() {
+    const [habitaciones, pisos, tipos] = await Promise.all([Habitacion.conReservas(), Habitacion.pisos(), Habitacion.tipos()]);
+    const conSiguiente = pisos.map((p) => ({
+        ...p,
+        siguiente: siguienteNumero(p.numero, habitaciones.filter((h) => h.pisoId === p.id).map((h) => h.numero)),
+    }));
+    return { pisos: conSiguiente, tipos, habitaciones };
+}
+
+async function validarTipo(tipoId) {
+    if (!esEntero(tipoId)) throw HttpError.badRequest('Datos inválidos', [{ campo: 'tipoId', mensaje: 'Elija un tipo de habitación' }]);
+    const tipos = await Habitacion.tipos();
+    if (!tipos.some((t) => t.id === tipoId)) throw HttpError.badRequest('Datos inválidos', [{ campo: 'tipoId', mensaje: 'El tipo de habitación no existe' }]);
+}
+
+//numero lo genera el sistema
 async function crear(datos, ctx) {
-    const hab = await validarHabitacion(datos);
+    const pisoId = datos && datos.pisoId;
+    const tipoId = datos && datos.tipoId;
+    if (!esEntero(pisoId)) throw HttpError.badRequest('Datos inválidos', [{ campo: 'pisoId', mensaje: 'Elija un piso' }]);
+    await validarTipo(tipoId);
+
     const { id, evento } = await transaccion(async (conn) => {
-        if (await Habitacion.porNumero(hab.numero, conn)) throw HttpError.conflict(`Ya existe la habitación ${hab.numero}`);
-        const nuevoId = await Habitacion.crear(conn, hab);
+        const piso = await Habitacion.bloquearPiso(conn, pisoId);
+        if (!piso) throw HttpError.notFound('El piso no existe');
+        const numero = siguienteNumero(piso.numero, await Habitacion.numerosDelPiso(conn, pisoId));
+        if (!numero) throw HttpError.conflict(`El piso ${piso.numero} ya tiene 99 habitaciones`);
+        const nuevoId = await Habitacion.crear(conn, { numero, pisoId, tipoId });
         const ev = await auditoria.registrar(conn, ctx, {
-            accion: 'crear', entidad: 'habitacion', entidadId: nuevoId, descripcion: `Se creó la habitación ${hab.numero}`, detalle: hab,
+            accion: 'crear', entidad: 'habitacion', entidadId: nuevoId,
+            descripcion: `Se creó la habitación ${numero}`, detalle: { numero, pisoId, tipoId },
         });
         return { id: nuevoId, evento: ev };
     });
@@ -194,18 +216,25 @@ async function crear(datos, ctx) {
     return habitacion;
 }
 
+//solo cambia el tipo
 async function actualizar(idTexto, datos, ctx) {
     const id = idDeRuta(idTexto);
-    const cambios = await validarHabitacion(datos);
+    const otros = Object.keys(datos || {}).filter((k) => k !== 'tipoId');
+    if (otros.length) throw HttpError.badRequest('Solo se puede cambiar el tipo de la habitación');
+    const tipoId = datos && datos.tipoId;
+    await validarTipo(tipoId);
+
     const evento = await transaccion(async (conn) => {
         const [actual] = await Habitacion.bloquear(conn, [id]);
         if (!actual) throw HttpError.notFound(`La habitación ${id} no existe`);
-        const otra = await Habitacion.porNumero(cambios.numero, conn);
-        if (otra && otra.id !== id) throw HttpError.conflict(`Ya existe la habitación ${cambios.numero}`);
-        await Habitacion.actualizar(conn, id, cambios);
+        if (actual.estadoFisico === 'ocupada') {
+            throw HttpError.conflict(`La habitación ${actual.numero} tiene un huésped alojado. Cambie el tipo después del check-out.`);
+        }
+        if (actual.tipoId === tipoId) throw HttpError.badRequest('La habitación ya es de ese tipo');
+        await Habitacion.actualizarTipo(conn, id, tipoId);
         return auditoria.registrar(conn, ctx, {
-            accion: 'editar', entidad: 'habitacion', entidadId: id, descripcion: `Se editó la habitación ${actual.numero}`,
-            detalle: { antes: { numero: actual.numero, pisoId: actual.pisoId, tipoId: actual.tipoId }, despues: cambios },
+            accion: 'editar', entidad: 'habitacion', entidadId: id, descripcion: `Se cambió el tipo de la habitación ${actual.numero}`,
+            detalle: { antes: { tipoId: actual.tipoId, tipo: actual.tipo }, despues: { tipoId } },
         });
     });
     const habitacion = await obtener(id);
@@ -214,7 +243,50 @@ async function actualizar(idTexto, datos, ctx) {
     return habitacion;
 }
 
+//solo sin historial
+async function eliminar(idTexto, ctx) {
+    const id = idDeRuta(idTexto);
+    const bloqueo = lockService.obtener(id);
+    if (bloqueo) throw HttpError.conflict(`${bloqueo.usuario} está reservando esta habitación en este momento`);
+
+    const evento = await transaccion(async (conn) => {
+        const [actual] = await Habitacion.bloquear(conn, [id]);
+        if (!actual) throw HttpError.notFound(`La habitación ${id} no existe`);
+        const reservas = await Habitacion.totalReservas(conn, id);
+        if (reservas > 0) {
+            throw HttpError.conflict(
+                `La habitación ${actual.numero} tiene ${reservas} reserva(s) en su historial y no se puede eliminar. Puede enviarla a mantenimiento.`,
+                { codigo: 'CON_HISTORIAL', datos: { reservas } },
+            );
+        }
+        await Habitacion.eliminar(conn, id);
+        return auditoria.registrar(conn, ctx, {
+            accion: 'eliminar', entidad: 'habitacion', entidadId: id, descripcion: `Se eliminó la habitación ${actual.numero}`,
+            detalle: { numero: actual.numero, pisoId: actual.pisoId, tipoId: actual.tipoId },
+        });
+    });
+    realtime.emitir('catalogo-cambiado', {});
+    auditoria.publicar(evento);
+    return { message: 'Habitación eliminada' };
+}
+
+//siguiente numero de piso
+async function crearPiso(ctx) {
+    const { piso, evento } = await transaccion(async (conn) => {
+        const numero = (await Habitacion.ultimoPiso(conn)) + 1;
+        const descripcion = nombrePiso(numero);
+        const pisoId = await Habitacion.crearPiso(conn, { numero, descripcion });
+        const ev = await auditoria.registrar(conn, ctx, {
+            accion: 'crear', entidad: 'piso', entidadId: pisoId, descripcion: `Se agregó el ${descripcion.toLowerCase()}`, detalle: { numero },
+        });
+        return { piso: { id: pisoId, numero, descripcion }, evento: ev };
+    });
+    realtime.emitir('catalogo-cambiado', {});
+    auditoria.publicar(evento);
+    return piso;
+}
+
 module.exports = {
     ESTADOS, ACCIONES, listar, obtener, obtenerOFallar, obtenerVarias, buscarPorNumero,
-    catalogos, disponibles, cambiarEstado, crear, actualizar,
+    catalogos, disponibles, cambiarEstado, gestion, crear, actualizar, eliminar, crearPiso,
 };

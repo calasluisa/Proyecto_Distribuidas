@@ -29,7 +29,7 @@ function validar(datos) {
 
     const c = d.cliente || {};
     const cliente = { cedula: texto(c.cedula), nombre: texto(c.nombre), correo: texto(c.correo).toLowerCase(), telefono: texto(c.telefono) };
-    if (!esCedula(cliente.cedula)) v.error('cliente.cedula', 'Ingrese una cédula ecuatoriana válida de 10 dígitos.');
+    if (!esCedula(cliente.cedula)) v.error('cliente.cedula', 'La cédula debe tener 10 dígitos.');
     if (cliente.nombre.length < 3 || cliente.nombre.length > 100) v.error('cliente.nombre', 'Ingrese el nombre completo del cliente (3 a 100 caracteres)');
     if (!esCorreo(cliente.correo) || cliente.correo.length > 100) {
         v.error('cliente.correo', 'Ingrese un correo válido de hasta 100 caracteres');

@@ -55,16 +55,7 @@ function sumarDias(fecha, n) {
 }
 
 let secuenciaCedula = Math.floor(Math.random() * 900000);
-function cedulaDePrueba() {
-    const base = `010${String(secuenciaCedula++).padStart(6, '0')}`;
-    let suma = 0;
-    for (let i = 0; i < 9; i++) {
-        let digito = Number(base[i]) * (i % 2 === 0 ? 2 : 1);
-        if (digito > 9) digito -= 9;
-        suma += digito;
-    }
-    return `${base}${(10 - (suma % 10)) % 10}`;
-}
+const cedulaDePrueba = () => `9${String(secuenciaCedula++).padStart(9, '0')}`;
 const reserva = (habitacionIds, entrada, salida) => ({
     habitacionIds, fechaEntrada: entrada, fechaSalida: salida,
     cliente: (() => { const c = cedulaDePrueba(); return { cedula: c, nombre: 'Cliente de Prueba', correo: `prueba${c}@correo.com` }; })(),
@@ -277,6 +268,38 @@ async function main() {
     comprobar('recepción no puede cambiar el correo de una cuenta Google (409)', recepCorreo.status === 409, recepCorreo.status);
     const ajena = await api(tCli, 'GET', '/clientes');
     comprobar('un cliente no accede a la lista de clientes (403)', ajena.status === 403, ajena.status);
+
+    console.log('\n15. Gestión de habitaciones');
+    const crearRecep = await api(tAna, 'POST', '/habitaciones', { pisoId: 1, tipoId: 1 });
+    comprobar('un recepcionista no crea habitaciones (403)', crearRecep.status === 403, crearRecep.status);
+    const g = (await api(tAdmin, 'GET', '/habitaciones/gestion')).body;
+    const piso3 = g.pisos.find((p) => p.numero === 3);
+    const [n1, n2] = await Promise.all([
+        api(tAdmin, 'POST', '/habitaciones', { pisoId: piso3.id, tipoId: 1 }),
+        api(tAdmin, 'POST', '/habitaciones', { pisoId: piso3.id, tipoId: 2 }),
+    ]);
+    const numerosNuevos = [n1.body.numero, n2.body.numero];
+    comprobar('el número se genera solo (piso + siguiente libre)', n1.status === 201 && numerosNuevos.includes(piso3.siguiente), numerosNuevos.join(', '));
+    comprobar('dos altas a la vez en el mismo piso reciben números distintos', n2.status === 201 && numerosNuevos[0] !== numerosNuevos[1], numerosNuevos.join(', '));
+    const conNumero = await api(tAdmin, 'PUT', `/habitaciones/${n1.body.id}`, { numero: '999', tipoId: 3 });
+    comprobar('no se puede cambiar el número ni el piso (400)', conNumero.status === 400, conNumero.status);
+    const cambioTipo = await api(tAdmin, 'PUT', `/habitaciones/${n1.body.id}`, { tipoId: 4 });
+    comprobar('sí se puede cambiar el tipo', cambioTipo.status === 200 && cambioTipo.body.tipoId === 4, cambioTipo.body.message);
+    const conHistorial = await api(tAdmin, 'DELETE', `/habitaciones/${hab('204')}`);
+    comprobar('una habitación con reservas no se elimina (409 CON_HISTORIAL)', conHistorial.status === 409 && conHistorial.body.codigo === 'CON_HISTORIAL', conHistorial.status);
+    const libresHoy = (await api(tAna, 'GET', `/habitaciones/disponibles?entrada=${hoy}&salida=${sumarDias(hoy, 1)}`)).body
+        .filter((h) => h.estadoFisico === 'disponible' && h.numero !== '303' && !numerosNuevos.includes(h.numero));
+    if (libresHoy.length) {
+        const h = libresHoy[0];
+        registrar(await api(tAna, 'POST', '/reservas', reserva([h.id], hoy, sumarDias(hoy, 1))));
+        await api(tAna, 'PATCH', `/habitaciones/${h.id}/estado`, { accion: 'checkin' });
+        const conHuesped = await api(tAdmin, 'PUT', `/habitaciones/${h.id}`, { tipoId: h.tipoId === 1 ? 2 : 1 });
+        comprobar('no se cambia el tipo con un huésped alojado (409)', conHuesped.status === 409, conHuesped.status);
+        await api(tAna, 'PATCH', `/habitaciones/${h.id}/estado`, { accion: 'checkout' });
+        await api(tAna, 'PATCH', `/habitaciones/${h.id}/estado`, { accion: 'limpieza-terminada' });
+    }
+    const borradas = await Promise.all([n1, n2].map((n) => api(tAdmin, 'DELETE', `/habitaciones/${n.body.id}`)));
+    comprobar('una habitación sin reservas se elimina', borradas.every((b) => b.status === 200), borradas.map((b) => b.status).join(', '));
 
     //cancelar reservas de prueba
     for (const id of creadas) await api(tAdmin, 'PATCH', `/reservas/${id}/cancelar`, { motivo: 'limpieza de pruebas' });

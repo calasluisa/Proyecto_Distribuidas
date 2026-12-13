@@ -20,7 +20,7 @@ function validar(datos) {
         correo: texto(d.correo).toLowerCase(), telefono: texto(d.telefono),
     };
     const v = new Validador();
-    if (!esCedula(cliente.cedula)) v.error('cedula', 'Ingrese una cédula ecuatoriana válida de 10 dígitos.');
+    if (!esCedula(cliente.cedula)) v.error('cedula', 'La cédula debe tener 10 dígitos.');
     if (cliente.nombre.length < 3 || cliente.nombre.length > 100) v.error('nombre', 'El nombre debe tener entre 3 y 100 caracteres');
     if (!esCorreo(cliente.correo) || cliente.correo.length > 100) v.error('correo', 'Ingrese un correo válido de hasta 100 caracteres');
     if (cliente.telefono && !esTelefono(cliente.telefono)) v.error('telefono', 'El teléfono debe tener entre 7 y 15 dígitos');
