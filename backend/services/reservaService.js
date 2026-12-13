@@ -45,16 +45,70 @@ function validar(datos) {
         else if (noches(fechaEntrada, fechaSalida) > MAX_NOCHES) v.error('fechaSalida', `La estadía máxima es de ${MAX_NOCHES} noches`);
     }
     v.verificar('Revise los datos de la reserva');
-    return { habitacionIds: ids, cliente, fechaEntrada, fechaSalida };
+    return { habitacionIds: ids, cliente, fechaEntrada, fechaSalida, actualizarCliente: d.actualizarCliente === true };
 }
 
 //crear reserva (transaccion)
+//compara sin tildes ni mayusculas
+const normalizar = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+//campos distintos al registrado
+function diferencias(registrado, nuevo) {
+    const campos = [];
+    if (normalizar(registrado.nombre) !== normalizar(nuevo.nombre)) campos.push('nombre');
+    if (normalizar(registrado.correo) !== normalizar(nuevo.correo)) campos.push('correo');
+    if (nuevo.telefono && nuevo.telefono !== registrado.telefono) campos.push('telefono');
+    return campos;
+}
+
+//resolver cliente por cedula
+async function resolverCliente(conn, cliente, actualizarCliente, ctx) {
+    const { usuario } = ctx;
+    const existente = await Cliente.porCedula(cliente.cedula, conn);
+    if (!existente) return { clienteId: await Cliente.crear(conn, cliente) };
+
+    if (usuario.rol === 'cliente') {
+        if (existente.correo.toLowerCase() !== usuario.correo.toLowerCase()) {
+            throw HttpError.conflict('La cédula ingresada ya está asociada a otro cliente.');
+        }
+        await Cliente.actualizar(conn, existente.id, { ...cliente, telefono: cliente.telefono || existente.telefono });
+        return { clienteId: existente.id };
+    }
+
+    const campos = diferencias(existente, cliente);
+    if (campos.length === 0) return { clienteId: existente.id };
+
+    //no sobrescribir sin confirmar
+    if (!actualizarCliente) {
+        throw HttpError.conflict(`La cédula ${cliente.cedula} ya está registrada a nombre de ${existente.nombre}`, {
+            codigo: 'CLIENTE_EXISTENTE',
+            datos: {
+                diferencias: campos,
+                registrado: { nombre: existente.nombre, correo: existente.correo, telefono: existente.telefono },
+            },
+        });
+    }
+
+    const nuevos = { nombre: cliente.nombre, correo: cliente.correo, telefono: cliente.telefono || existente.telefono };
+    await Cliente.actualizar(conn, existente.id, nuevos);
+    const eventoCliente = await auditoria.registrar(conn, ctx, {
+        accion: 'editar', entidad: 'cliente', entidadId: existente.id,
+        descripcion: `Se actualizaron los datos del cliente ${existente.nombre} al reservar`,
+        detalle: {
+            campos,
+            antes: { nombre: existente.nombre, correo: existente.correo, telefono: existente.telefono },
+            despues: nuevos,
+        },
+    });
+    return { clienteId: existente.id, eventoCliente };
+}
+
 async function crear(datos, ctx) {
     const { usuario } = ctx;
     const entrada = usuario.rol === 'cliente'
         ? { ...datos, cliente: { ...(datos && datos.cliente), correo: usuario.correo } }
         : datos;
-    const { habitacionIds, cliente, fechaEntrada, fechaSalida } = validar(entrada);
+    const { habitacionIds, cliente, fechaEntrada, fechaSalida, actualizarCliente } = validar(entrada);
 
     //apartada por otro usuario
     for (const id of habitacionIds) {
@@ -87,13 +141,7 @@ async function crear(datos, ctx) {
         }
 
         //3) guardar todo
-        if (usuario.rol === 'cliente') {
-            const existente = await Cliente.porCedula(cliente.cedula, conn);
-            if (existente && existente.correo.toLowerCase() !== usuario.correo.toLowerCase()) {
-                throw HttpError.conflict('La cédula ingresada ya está asociada a otro cliente.');
-            }
-        }
-        const clienteId = await Cliente.guardar(conn, cliente);
+        const { clienteId } = await resolverCliente(conn, cliente, actualizarCliente, ctx);
         const detalle = habs.map((h) => ({ habitacionId: h.id, numero: h.numero, precioNoche: h.precioBase, subtotal: h.precioBase * n }));
         const total = detalle.reduce((s, x) => s + x.subtotal, 0);
         const id = await Reserva.crear(conn, {

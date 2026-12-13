@@ -13,7 +13,7 @@ function notFound(req, res, next) {
 
 //error a codigo HTTP
 function clasificar(err) {
-    if (err instanceof HttpError) return { status: err.status, message: err.message, detalles: err.detalles };
+    if (err instanceof HttpError) return { status: err.status, message: err.message, detalles: err.detalles, codigo: err.codigo, datos: err.datos };
     if (err.type === 'entity.parse.failed') return { status: 400, message: 'El cuerpo de la petición no es un JSON válido' };
     if (err.type === 'entity.too.large') return { status: 413, message: 'El cuerpo de la petición es demasiado grande' };
     //errores de integridad de MySQL
@@ -27,7 +27,7 @@ function clasificar(err) {
 
 //manejador central de errores
 function errorHandler(err, req, res, next) {
-    const { status, message, detalles } = clasificar(err);
+    const { status, message, detalles, codigo, datos } = clasificar(err);
     const ruta = req.path === '/auth/google/callback' ? req.path : req.originalUrl;
     const contexto = { requestId: req.id, metodo: req.method, url: ruta, usuario: req.usuario && req.usuario.correo, status };
 
@@ -40,6 +40,7 @@ function errorHandler(err, req, res, next) {
         error: TEXTOS[status] || 'Error',
         message,
         ...(detalles ? { detalles } : {}),
+        ...(codigo ? { codigo, datos } : {}),
         path: ruta,
         requestId: req.id,
         timestamp: new Date().toISOString(),

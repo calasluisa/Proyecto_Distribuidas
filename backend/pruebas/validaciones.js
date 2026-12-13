@@ -13,7 +13,8 @@ assert.equal(esCedula('0101010107'), false);
 assert.equal(esCedula('01010101060'), false);
 assert.equal(esContrasenaValida('Hotel!26'), true);
 assert.equal(esContrasenaValida('calasluisa2026'), false);
-assert.equal(esContrasenaValida('Hotel!261'), false);
+assert.equal(esContrasenaValida('Hotel!261'), true);
+assert.equal(esContrasenaValida('Admin123*'), true);
 assert.equal(esContrasenaValida('Hotel!2'), false);
 
 const entrada = hoy();

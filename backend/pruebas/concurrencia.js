@@ -208,6 +208,28 @@ async function main() {
     const autoBorrado = await api(tAdmin, 'DELETE', `/usuarios/${perfilAdmin.body.id}`);
     comprobar('el admin no puede eliminarse a sí mismo (409)', autoBorrado.status === 409, autoBorrado.status);
 
+    console.log('\n12. Cédula de un cliente ya registrado');
+    const cedRep = cedulaDePrueba();
+    const datosRep = (nombre, correo, extra = {}) => ({
+        habitacionIds: [hab('204')], ...extra,
+        cliente: { cedula: cedRep, nombre, correo },
+    });
+    const fechasRep = (k) => ({ fechaEntrada: sumarDias(f2, 10 + k * 3), fechaSalida: sumarDias(f2, 11 + k * 3) });
+    const r1 = registrar(await api(tAna, 'POST', '/reservas', datosRep('Laura Mena', 'laura@correo.com', fechasRep(0))));
+    comprobar('se registra un cliente nuevo', r1.status === 201, r1.body.message);
+    const r2 = registrar(await api(tAna, 'POST', '/reservas', datosRep('laura  mená', 'LAURA@correo.com', fechasRep(1))));
+    comprobar('mismos datos (sin importar tildes o mayúsculas) no piden confirmar', r2.status === 201, r2.body.message);
+    const r3 = await api(tCarla, 'POST', '/reservas', datosRep('Jorge Paz', 'jorge@correo.com', fechasRep(2)));
+    comprobar('otro nombre con la misma cédula: 409 CLIENTE_EXISTENTE', r3.status === 409 && r3.body.codigo === 'CLIENTE_EXISTENTE'
+        && r3.body.datos.registrado.nombre === 'Laura Mena' && r3.body.datos.diferencias.includes('nombre'), JSON.stringify(r3.body).slice(0, 120));
+    const sigue = await api(tAna, 'GET', `/clientes?cedula=${cedRep}`);
+    comprobar('los datos del cliente no se tocaron', sigue.body.datos ? false : sigue.body[0].nombre === 'Laura Mena', JSON.stringify(sigue.body).slice(0, 80));
+    const r4 = registrar(await api(tCarla, 'POST', '/reservas', datosRep('Laura Mena Ruiz', 'laura.mena@correo.com', { ...fechasRep(3), actualizarCliente: true })));
+    const cambiado = await api(tAna, 'GET', `/clientes?cedula=${cedRep}`);
+    comprobar('con actualizarCliente: true se reserva y se actualizan los datos', r4.status === 201 && cambiado.body[0].nombre === 'Laura Mena Ruiz', r4.body.message);
+    const audCli = await api(tAdmin, 'GET', `/admin/auditoria?entidad=cliente&entidadId=${cambiado.body[0].id}`);
+    comprobar('el cambio queda en la auditoría con antes y después', audCli.status === 200 && audCli.body.some((a) => a.accion === 'editar' && a.detalle.antes.nombre === 'Laura Mena'));
+
     //cancelar reservas de prueba
     for (const id of creadas) await api(tAdmin, 'PATCH', `/reservas/${id}/cancelar`, { motivo: 'limpieza de pruebas' });
     sockets.forEach((s) => s.disconnect());

@@ -35,15 +35,4 @@ async function actualizar(db, id, { nombre, correo, telefono }) {
     await db.query('UPDATE clientes SET nombre = ?, correo = ?, telefono = ? WHERE id = ?', [nombre, correo, telefono, id]);
 }
 
-//crear o actualizar cliente
-async function guardar(db, { cedula, nombre, correo, telefono = '' }) {
-    await db.query(
-        `INSERT INTO clientes (cedula, nombre, correo, telefono) VALUES (?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE nombre = VALUES(nombre), correo = VALUES(correo),
-                                 telefono = IF(VALUES(telefono) = '', telefono, VALUES(telefono))`,
-        [cedula, nombre, correo, telefono]);
-    const [filas] = await db.query('SELECT id FROM clientes WHERE cedula = ?', [cedula]);
-    return filas[0].id;
-}
-
-module.exports = { listar, porId, porCedula, crear, actualizar, guardar };
+module.exports = { listar, porId, porCedula, crear, actualizar };
