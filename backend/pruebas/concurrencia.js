@@ -164,6 +164,14 @@ async function main() {
     comprobar('el resumen de logs responde con conteo por nivel', logs.status === 200 && !!logs.body.porNivel, logs.status);
     const logsRecep = await api(tAna, 'GET', '/admin/logs/resumen');
     comprobar('un recepcionista no puede ver los logs (403)', logsRecep.status === 403, logsRecep.status);
+    const soloWarn = await api(tAdmin, 'GET', `/admin/logs?dia=${logs.body.dia}&nivel=warn`);
+    comprobar('el filtro de nivel es exacto (solo warn, sin error)', soloWarn.status === 200 && soloWarn.body.entradas.length > 0
+        && soloWarn.body.entradas.every((e) => e.level === 'warn'), soloWarn.body.total);
+    const porModulo = await api(tAdmin, 'GET', `/admin/logs?dia=${logs.body.dia}&modulo=auditoria`);
+    comprobar('se filtra por módulo', porModulo.status === 200 && porModulo.body.entradas.every((e) => e.modulo === 'auditoria'), porModulo.body.total);
+    const diaMalo = await api(tAdmin, 'GET', '/admin/logs?dia=../../etc');
+    const diaSinLogs = await api(tAdmin, 'GET', '/admin/logs?dia=2000-01-01');
+    comprobar('un día inválido da 400 y uno sin archivo da 404', diaMalo.status === 400 && diaSinLogs.status === 404, `${diaMalo.status}/${diaSinLogs.status}`);
 
     console.log('\n10. Pantalla pública');
     const pub = await api(null, 'GET', '/publico/disponibilidad');

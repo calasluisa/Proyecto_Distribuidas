@@ -54,51 +54,62 @@ async function resetear(ctx) {
     return resumen;
 }
 
-//log mas reciente
-function ultimoArchivo(prefijo) {
-    if (!fs.existsSync(LOG_DIR)) return null;
-    const archivos = fs.readdirSync(LOG_DIR)
-        .filter((n) => n.startsWith(`${prefijo}-`) && n.endsWith('.log'))
-        .map((n) => ({ nombre: n, fecha: fs.statSync(path.join(LOG_DIR, n)).mtimeMs }))
-        .sort((a, b) => b.fecha - a.fecha);
-    return archivos[0] ? archivos[0].nombre : null;
+//dias con archivo de log
+function diasLogs() {
+    if (!fs.existsSync(LOG_DIR)) return [];
+    return fs.readdirSync(LOG_DIR)
+        .map((n) => /^application-(\d{4}-\d{2}-\d{2})\.log$/.exec(n))
+        .filter(Boolean)
+        .map((m) => m[1])
+        .sort()
+        .reverse();
+}
+
+//archivo del dia pedido
+function archivoDelDia(dia) {
+    const dias = diasLogs();
+    if (dia === undefined || dia === '') {
+        if (!dias.length) throw HttpError.notFound('Todavía no existen archivos de log');
+        return { dia: dias[0], nombre: `application-${dias[0]}.log` };
+    }
+    if (!esFecha(dia)) throw HttpError.badRequest('El día debe tener formato AAAA-MM-DD');
+    if (!dias.includes(dia)) throw HttpError.notFound(`No hay logs del ${dia}`);
+    return { dia, nombre: `application-${dia}.log` };
 }
 
 function leerEntradas(nombre) {
     return fs.readFileSync(path.join(LOG_DIR, nombre), 'utf-8')
         .split('\n').filter(Boolean)
         .map((linea) => { try { return JSON.parse(linea); } catch { return null; } })
-        .filter(Boolean);
+        .filter(Boolean)
+        .map((e) => ({ ...e, modulo: e.modulo || 'app' }));
 }
 
-//conteo por nivel
-function resumenLogs() {
-    const nombre = ultimoArchivo('application');
-    if (!nombre) throw HttpError.notFound('Todavía no existen archivos de log');
-    const entradas = leerEntradas(nombre);
+//conteo por nivel y modulo
+function resumenLogs({ dia } = {}) {
+    const archivo = archivoDelDia(dia);
+    const entradas = leerEntradas(archivo.nombre);
     const porNivel = {};
     const porModulo = {};
     entradas.forEach((e) => {
         porNivel[e.level] = (porNivel[e.level] || 0) + 1;
-        porModulo[e.modulo || 'app'] = (porModulo[e.modulo || 'app'] || 0) + 1;
+        porModulo[e.modulo] = (porModulo[e.modulo] || 0) + 1;
     });
-    return { archivo: nombre, total: entradas.length, porNivel, porModulo };
+    return { dia: archivo.dia, archivo: archivo.nombre, total: entradas.length, porNivel, porModulo, dias: diasLogs() };
 }
 
-//ultimas entradas filtradas
-function leerLogs({ nivel, buscar, limite } = {}) {
+//nivel exacto, no minimo
+function leerLogs({ dia, nivel, modulo, buscar, limite } = {}) {
     if (nivel && !NIVELES_LOG.includes(nivel)) throw HttpError.badRequest(`Nivel inválido. Use: ${NIVELES_LOG.join(', ')}`);
-    const nombre = ultimoArchivo('application');
-    if (!nombre) return { archivo: null, entradas: [] };
-    const max = Math.min(Number(limite) || 100, 500);
-    const tope = nivel ? NIVELES_LOG.indexOf(nivel) : NIVELES_LOG.length - 1;
+    if (!diasLogs().length && !dia) return { dia: null, archivo: null, total: 0, entradas: [] };
+    const archivo = archivoDelDia(dia);
+    const max = Math.min(Number(limite) || 200, 1000);
     const texto = buscar ? String(buscar).toLowerCase() : '';
-    const entradas = leerEntradas(nombre)
-        .filter((e) => NIVELES_LOG.indexOf(e.level) <= tope)
-        .filter((e) => !texto || JSON.stringify(e).toLowerCase().includes(texto))
-        .slice(-max)
-        .reverse();
-    return { archivo: nombre, entradas };
+    const coinciden = leerEntradas(archivo.nombre)
+        .filter((e) => !nivel || e.level === nivel)
+        .filter((e) => !modulo || e.modulo === modulo)
+        .filter((e) => !texto || JSON.stringify(e).toLowerCase().includes(texto));
+    return { dia: archivo.dia, archivo: archivo.nombre, total: coinciden.length, entradas: coinciden.slice(-max).reverse() };
 }
 
 function consultarAuditoria(q = {}) {
@@ -139,6 +150,6 @@ async function revisarCambio(idTexto, ctx) {
 }
 
 module.exports = {
-    estadisticas, liberarBloqueos, resetear, resumenLogs, leerLogs, consultarAuditoria,
+    estadisticas, liberarBloqueos, resetear, resumenLogs, leerLogs, diasLogs, consultarAuditoria,
     accionesAuditoria: auditoria.acciones, cambiosSensibles, revisarCambio,
 };

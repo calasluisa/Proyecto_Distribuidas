@@ -26,12 +26,12 @@ async function accionesAuditoria(req, res) {
     res.json(await adminService.accionesAuditoria());
 }
 
-//GET /api/admin/logs/resumen
+//GET /api/admin/logs/resumen?dia=
 function resumenLogs(req, res) {
-    res.json(adminService.resumenLogs());
+    res.json(adminService.resumenLogs(req.query));
 }
 
-//GET /api/admin/logs?nivel=warn&buscar=texto&limite=100
+//GET /api/admin/logs?dia=&nivel=&modulo=&buscar=&limite=
 function logs(req, res) {
     res.json(adminService.leerLogs(req.query));
 }
