@@ -3,6 +3,7 @@ const path = require('path');
 const { pool, transaccion } = require('../config/db');
 const Reserva = require('../models/Reserva');
 const lockService = require('./lockService');
+const Auditoria = require('../models/Auditoria');
 const habitacionService = require('./habitacionService');
 const auditoria = require('./auditoriaService');
 const realtime = require('./realtime');
@@ -110,4 +111,34 @@ function consultarAuditoria(q = {}) {
     });
 }
 
-module.exports = { estadisticas, liberarBloqueos, resetear, resumenLogs, leerLogs, consultarAuditoria, accionesAuditoria: auditoria.acciones };
+//cambios de cedula o nombre
+async function cambiosSensibles(estado = 'pendiente') {
+    if (!['pendiente', 'revisado', 'todos'].includes(estado)) {
+        throw HttpError.badRequest('Estado inválido. Use: pendiente, revisado o todos');
+    }
+    const [cambios, pendientes] = await Promise.all([Auditoria.cambiosSensibles(estado), Auditoria.contarPendientes()]);
+    return { pendientes, cambios };
+}
+
+//marcar cambio como revisado
+async function revisarCambio(idTexto, ctx) {
+    const id = Number(idTexto);
+    if (!Number.isInteger(id) || id <= 0) throw HttpError.badRequest('Id de cambio inválido');
+    await transaccion(async (conn) => {
+        const cambio = await Auditoria.bloquearCambio(conn, id);
+        if (!cambio) throw HttpError.notFound(`El cambio #${id} no existe`);
+        if (await Auditoria.revision(conn, id)) throw HttpError.conflict('Este cambio ya fue revisado');
+        await auditoria.registrar(conn, ctx, {
+            accion: 'revisar_cambio', entidad: 'auditoria', entidadId: id,
+            descripcion: `${ctx.usuario.nombre} revisó: ${cambio.descripcion}`,
+        });
+    });
+    const pendientes = await Auditoria.contarPendientes();
+    realtime.emitirARol('admin', 'cambio-sensible', { revisado: id });
+    return { pendientes };
+}
+
+module.exports = {
+    estadisticas, liberarBloqueos, resetear, resumenLogs, leerLogs, consultarAuditoria,
+    accionesAuditoria: auditoria.acciones, cambiosSensibles, revisarCambio,
+};

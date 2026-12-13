@@ -36,4 +36,14 @@ function logs(req, res) {
     res.json(adminService.leerLogs(req.query));
 }
 
-module.exports = { estadisticas, liberarBloqueos, resetear, auditoria, accionesAuditoria, resumenLogs, logs };
+//GET /api/admin/cambios-sensibles
+async function cambiosSensibles(req, res) {
+    res.json(await adminService.cambiosSensibles(req.query.estado || 'pendiente'));
+}
+
+//PATCH /api/admin/cambios-sensibles/:id/revisado
+async function revisarCambio(req, res) {
+    res.json({ message: 'Cambio marcado como revisado', ...(await adminService.revisarCambio(req.params.id, contexto(req))) });
+}
+
+module.exports = { estadisticas, liberarBloqueos, resetear, auditoria, accionesAuditoria, resumenLogs, logs, cambiosSensibles, revisarCambio };

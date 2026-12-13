@@ -14,6 +14,7 @@ router.use('/auth', require('./auth'));
 router.use('/habitaciones', require('./habitaciones'));
 router.use('/reservas', require('./reservas'));
 router.use('/clientes', require('./clientes'));
+router.use('/perfil', require('./perfil'));
 const usuarios = require('./usuarios');
 router.use('/usuarios', usuarios);
 //Alias para clientes de la API anteriores al cambio de nombre.

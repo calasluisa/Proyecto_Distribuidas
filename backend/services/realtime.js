@@ -57,6 +57,11 @@ function emitir(evento, datos) {
     });
 }
 
+//solo a un rol
+function emitirARol(rol, evento, datos) {
+    if (io) io.of('/').to(`rol:${rol}`).emit(evento, datos);
+}
+
 //suscripcion a eventos
 function suscribir(fn) {
     suscriptores.push(fn);
@@ -67,4 +72,4 @@ function desconectarUsuario(usuarioId) {
     if (io) io.in(`usuario:${usuarioId}`).disconnectSockets(true);
 }
 
-module.exports = { iniciar, emitir, suscribir, desconectarUsuario };
+module.exports = { iniciar, emitir, emitirARol, suscribir, desconectarUsuario };

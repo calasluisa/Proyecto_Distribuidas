@@ -54,7 +54,7 @@ function sumarDias(fecha, n) {
     return d.toISOString().slice(0, 10);
 }
 
-let secuenciaCedula = 0;
+let secuenciaCedula = Math.floor(Math.random() * 900000);
 function cedulaDePrueba() {
     const base = `010${String(secuenciaCedula++).padStart(6, '0')}`;
     let suma = 0;
@@ -67,7 +67,7 @@ function cedulaDePrueba() {
 }
 const reserva = (habitacionIds, entrada, salida) => ({
     habitacionIds, fechaEntrada: entrada, fechaSalida: salida,
-    cliente: { cedula: cedulaDePrueba(), nombre: 'Cliente de Prueba', correo: 'prueba@correo.com' },
+    cliente: (() => { const c = cedulaDePrueba(); return { cedula: c, nombre: 'Cliente de Prueba', correo: `prueba${c}@correo.com` }; })(),
 });
 const registrar = (r) => { if (r.status === 201) creadas.push(r.body.reserva.id); return r; };
 
@@ -210,25 +210,73 @@ async function main() {
 
     console.log('\n12. Cédula de un cliente ya registrado');
     const cedRep = cedulaDePrueba();
+    const sfx = Date.now();
     const datosRep = (nombre, correo, extra = {}) => ({
         habitacionIds: [hab('204')], ...extra,
         cliente: { cedula: cedRep, nombre, correo },
     });
     const fechasRep = (k) => ({ fechaEntrada: sumarDias(f2, 10 + k * 3), fechaSalida: sumarDias(f2, 11 + k * 3) });
-    const r1 = registrar(await api(tAna, 'POST', '/reservas', datosRep('Laura Mena', 'laura@correo.com', fechasRep(0))));
+    const r1 = registrar(await api(tAna, 'POST', '/reservas', datosRep('Laura Mena', `laura${sfx}@correo.com`, fechasRep(0))));
     comprobar('se registra un cliente nuevo', r1.status === 201, r1.body.message);
-    const r2 = registrar(await api(tAna, 'POST', '/reservas', datosRep('laura  mená', 'LAURA@correo.com', fechasRep(1))));
+    const r2 = registrar(await api(tAna, 'POST', '/reservas', datosRep('laura  mená', `LAURA${sfx}@correo.com`, fechasRep(1))));
     comprobar('mismos datos (sin importar tildes o mayúsculas) no piden confirmar', r2.status === 201, r2.body.message);
-    const r3 = await api(tCarla, 'POST', '/reservas', datosRep('Jorge Paz', 'jorge@correo.com', fechasRep(2)));
+    const r3 = await api(tCarla, 'POST', '/reservas', datosRep('Jorge Paz', `jorge${sfx}@correo.com`, fechasRep(2)));
     comprobar('otro nombre con la misma cédula: 409 CLIENTE_EXISTENTE', r3.status === 409 && r3.body.codigo === 'CLIENTE_EXISTENTE'
         && r3.body.datos.registrado.nombre === 'Laura Mena' && r3.body.datos.diferencias.includes('nombre'), JSON.stringify(r3.body).slice(0, 120));
     const sigue = await api(tAna, 'GET', `/clientes?cedula=${cedRep}`);
     comprobar('los datos del cliente no se tocaron', sigue.body.datos ? false : sigue.body[0].nombre === 'Laura Mena', JSON.stringify(sigue.body).slice(0, 80));
-    const r4 = registrar(await api(tCarla, 'POST', '/reservas', datosRep('Laura Mena Ruiz', 'laura.mena@correo.com', { ...fechasRep(3), actualizarCliente: true })));
-    const cambiado = await api(tAna, 'GET', `/clientes?cedula=${cedRep}`);
-    comprobar('con actualizarCliente: true se reserva y se actualizan los datos', r4.status === 201 && cambiado.body[0].nombre === 'Laura Mena Ruiz', r4.body.message);
-    const audCli = await api(tAdmin, 'GET', `/admin/auditoria?entidad=cliente&entidadId=${cambiado.body[0].id}`);
-    comprobar('el cambio queda en la auditoría con antes y después', audCli.status === 200 && audCli.body.some((a) => a.accion === 'editar' && a.detalle.antes.nombre === 'Laura Mena'));
+    const r4 = await api(tCarla, 'POST', '/reservas', datosRep('Laura Mena Ruiz', `laura.mena${sfx}@correo.com`, { ...fechasRep(3), actualizarCliente: true }));
+    const intacto = await api(tAna, 'GET', `/clientes?cedula=${cedRep}`);
+    comprobar('desde una reserva nunca se modifican datos (aun con actualizarCliente)', r4.status === 409 && intacto.body[0].nombre === 'Laura Mena', r4.status);
+    const correoAjeno = await api(tAna, 'POST', '/reservas', {
+        habitacionIds: [hab('204')], ...fechasRep(4), cliente: { cedula: cedulaDePrueba(), nombre: 'Otra Persona', correo: `laura${sfx}@correo.com` } });
+    comprobar('un cliente nuevo no puede usar el correo de otro (409)', correoAjeno.status === 409 && /ya pertenece/.test(correoAjeno.body.message), correoAjeno.body.message);
+
+    console.log('\n13. Edición de clientes y cambios sensibles');
+    const laura = intacto.body[0];
+    const baseLaura = { cedula: laura.cedula, nombre: laura.nombre, correo: laura.correo, telefono: laura.telefono };
+    const sinMotivo = await api(tAna, 'PUT', `/clientes/${laura.id}`, { ...baseLaura, nombre: 'Laura Mena Ruiz' });
+    comprobar('cambiar el nombre sin motivo: 400', sinMotivo.status === 400, sinMotivo.body.message);
+    const pendAntes = (await api(tAdmin, 'GET', '/admin/cambios-sensibles')).body.pendientes;
+    const conMotivo = await api(tAna, 'PUT', `/clientes/${laura.id}`, { ...baseLaura, nombre: 'Laura Mena Ruiz', motivo: 'Faltaba el segundo apellido' });
+    comprobar('con motivo se guarda el cambio', conMotivo.status === 200 && conMotivo.body.nombre === 'Laura Mena Ruiz', conMotivo.body.message);
+    const cs = await api(tAdmin, 'GET', '/admin/cambios-sensibles');
+    const miCambio = cs.body.cambios && cs.body.cambios.find((c) => c.clienteId === laura.id);
+    comprobar('el admin lo ve como pendiente con su motivo', cs.body.pendientes === pendAntes + 1 && miCambio && miCambio.detalle.motivo === 'Faltaba el segundo apellido');
+    const csRecep = await api(tAna, 'GET', '/admin/cambios-sensibles');
+    comprobar('un recepcionista no ve el apartado (403)', csRecep.status === 403, csRecep.status);
+    const rev1 = await api(tAdmin, 'PATCH', `/admin/cambios-sensibles/${miCambio.id}/revisado`);
+    const rev2 = await api(tAdmin, 'PATCH', `/admin/cambios-sensibles/${miCambio.id}/revisado`);
+    comprobar('el admin lo marca como revisado y no se revisa dos veces', rev1.status === 200 && rev1.body.pendientes === pendAntes && rev2.status === 409, `${rev1.status} ${rev2.status}`);
+    const tel = await api(tAna, 'PUT', `/clientes/${laura.id}`, { ...baseLaura, nombre: 'Laura Mena Ruiz', telefono: '0987654321' });
+    const pendTel = (await api(tAdmin, 'GET', '/admin/cambios-sensibles')).body.pendientes;
+    comprobar('cambiar solo el teléfono no pide motivo ni notifica', tel.status === 200 && pendTel === pendAntes, tel.body.message);
+    const porAdmin = await api(tAdmin, 'PUT', `/clientes/${laura.id}`, { ...baseLaura, nombre: 'Laura Mena', telefono: '0987654321', motivo: 'Corrección del administrador' });
+    const pendAdmin = (await api(tAdmin, 'GET', '/admin/cambios-sensibles')).body.pendientes;
+    comprobar('un cambio hecho por el admin no se notifica a sí mismo', porAdmin.status === 200 && pendAdmin === pendAntes, porAdmin.body.message);
+
+    console.log('\n14. Perfil fijo del cliente');
+    const correoCli = `cliente${Date.now()}@correo.com`;
+    await api(tAdmin, 'POST', '/usuarios', { nombre: 'Cliente Prueba', correo: correoCli, contrasena: 'Cliente#26', rol: 'cliente' });
+    const tCli = await login(correoCli, 'Cliente#26');
+    const sinPerfil = await api(tCli, 'GET', '/perfil');
+    comprobar('antes de reservar no tiene perfil', sinPerfil.status === 200 && sinPerfil.body.perfil === null, JSON.stringify(sinPerfil.body));
+    const cedCli = cedulaDePrueba();
+    const datosCli = (nombre, extra = {}) => ({ habitacionIds: [hab('204')], ...fechasRep(5), ...extra, cliente: { cedula: cedCli, nombre, correo: 'otro@correo.com' } });
+    const primera = registrar(await api(tCli, 'POST', '/reservas', datosCli('Diego Ríos')));
+    const conPerfil = await api(tCli, 'GET', '/perfil');
+    comprobar('la primera reserva crea su perfil con su correo de cuenta', primera.status === 201 && conPerfil.body.perfil.cedula === cedCli && conPerfil.body.perfil.correo === correoCli, primera.body.message);
+    const otroNombre = await api(tCli, 'POST', '/reservas', datosCli('Diego Ríos Paz', fechasRep(6)));
+    comprobar('no puede reservar con otro nombre (409 PERFIL_FIJO)', otroNombre.status === 409 && otroNombre.body.codigo === 'PERFIL_FIJO', otroNombre.status);
+    const cambiaNombre = await api(tCli, 'PUT', '/perfil', { nombre: 'Otro Nombre' });
+    comprobar('desde su perfil no puede cambiar el nombre (400)', cambiaNombre.status === 400, cambiaNombre.status);
+    const cambiaTel = await api(tCli, 'PUT', '/perfil', { telefono: '0991234567' });
+    comprobar('sí puede cambiar su teléfono', cambiaTel.status === 200 && cambiaTel.body.perfil.telefono === '0991234567', cambiaTel.body.message);
+    const recepCorreo = await api(tAna, 'PUT', `/clientes/${conPerfil.body.perfil.id}`, {
+        cedula: cedCli, nombre: 'Diego Ríos', correo: 'nuevo@correo.com', telefono: '0991234567' });
+    comprobar('recepción no puede cambiar el correo de una cuenta Google (409)', recepCorreo.status === 409, recepCorreo.status);
+    const ajena = await api(tCli, 'GET', '/clientes');
+    comprobar('un cliente no accede a la lista de clientes (403)', ajena.status === 403, ajena.status);
 
     //cancelar reservas de prueba
     for (const id of creadas) await api(tAdmin, 'PATCH', `/reservas/${id}/cancelar`, { motivo: 'limpieza de pruebas' });

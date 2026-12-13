@@ -13,5 +13,7 @@ router.get('/auditoria', c.auditoria);
 router.get('/auditoria/acciones', c.accionesAuditoria);
 router.get('/logs/resumen', c.resumenLogs);
 router.get('/logs', c.logs);
+router.get('/cambios-sensibles', c.cambiosSensibles);
+router.patch('/cambios-sensibles/:id/revisado', c.revisarCambio);
 
 module.exports = router;
