@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { fechaLarga, ROLES } from '../utils';
 import CambioContrasena from './CambioContrasena';
+import Perfil from './Perfil';
 
-export default function Header({ usuario, conectado, hoy, vista, setVista, esAdmin, salir, actualizarSesion }) {
+export default function Header({ usuario, conectado, hoy, vista, setVista, esAdmin, salir, actualizarSesion, pendientes = 0 }) {
   const [cambioContrasena, setCambioContrasena] = useState(false);
+  const [verPerfil, setVerPerfil] = useState(false);
+  const esCliente = usuario.rol === 'cliente';
 
   return (
     <>
@@ -16,10 +19,15 @@ export default function Header({ usuario, conectado, hoy, vista, setVista, esAdm
           <span>HotelSync</span>
         </div>
 
-        {esAdmin && (
+        {!esCliente && (
           <nav className="segmentos" aria-label="Vistas">
             <button type="button" aria-pressed={vista === 'panel'} onClick={() => setVista('panel')}>Recepción</button>
-            <button type="button" aria-pressed={vista === 'admin'} onClick={() => setVista('admin')}>Administración</button>
+            <button type="button" aria-pressed={vista === 'clientes'} onClick={() => setVista('clientes')}>Clientes</button>
+            {esAdmin && (
+              <button type="button" aria-pressed={vista === 'admin'} onClick={() => setVista('admin')}>
+                Administración{pendientes > 0 && <span className="contador">{pendientes}</span>}
+              </button>
+            )}
           </nav>
         )}
 
@@ -33,12 +41,16 @@ export default function Header({ usuario, conectado, hoy, vista, setVista, esAdm
             {usuario.nombre}
             <span className={`rol rol--${usuario.rol}`}>{ROLES[usuario.rol]}</span>
           </span>
+          {esCliente && (
+            <button type="button" className="boton boton--texto" onClick={() => setVerPerfil(true)}>Mi perfil</button>
+          )}
           <button type="button" className="boton boton--texto" onClick={() => setCambioContrasena(true)}>
             {usuario.contrasenaConfigurada ? 'Cambiar contraseña' : 'Configurar contraseña'}
           </button>
           <button type="button" className="boton boton--texto" onClick={salir}>Cerrar sesión</button>
         </div>
       </header>
+      {verPerfil && <Perfil usuario={usuario} onCerrar={() => setVerPerfil(false)} />}
       {cambioContrasena && (
         <CambioContrasena usuario={usuario} onCerrar={() => setCambioContrasena(false)}
           onCompletar={(sesion) => { actualizarSesion(sesion); setCambioContrasena(false); }} />

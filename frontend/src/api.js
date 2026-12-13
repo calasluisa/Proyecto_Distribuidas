@@ -32,5 +32,5 @@ export async function api(ruta, { metodo = 'GET', cuerpo } = {}) {
   if (res.ok) return { ok: true, status: res.status, ...(Array.isArray(datos) ? { datos } : datos) };
 
   if (res.status === 401 && ruta !== '/auth/login') window.dispatchEvent(new Event(EVENTO_SESION_EXPIRADA));
-  return { ok: false, status: res.status, error: datos.message || `Error ${res.status}`, detalles: datos.detalles };
+  return { ok: false, status: res.status, error: datos.message || `Error ${res.status}`, detalles: datos.detalles, codigo: datos.codigo, datos: datos.datos };
 }

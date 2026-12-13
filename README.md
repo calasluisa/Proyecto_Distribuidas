@@ -133,7 +133,11 @@ Todas las rutas (menos las rutas públicas de salud, autenticación e inicio OAu
 | `GET /api/habitaciones/catalogos` | autenticado | pisos y tipos |
 | `GET /api/habitaciones/:id` | autenticado | detalle sin datos privados de huéspedes |
 | `PATCH /api/habitaciones/:id/estado` | admin, recepcionista | `{ accion }`: checkin, checkout, limpieza-terminada, mantenimiento-on, mantenimiento-off |
-| `POST /api/habitaciones`, `PUT /api/habitaciones/:id` | admin | alta y edición de habitaciones |
+| `GET /api/habitaciones/gestion` | admin | pisos (con el siguiente número libre), tipos y habitaciones con su número de reservas |
+| `POST /api/habitaciones` | admin | `{ pisoId, tipoId }`; el número lo genera el sistema |
+| `PUT /api/habitaciones/:id` | admin | `{ tipoId }`; solo cambia el tipo, no con un huésped alojado |
+| `DELETE /api/habitaciones/:id` | admin | solo si nunca tuvo reservas; si tiene, 409 `CON_HISTORIAL` |
+| `POST /api/habitaciones/pisos` | admin | agrega el siguiente piso |
 | `GET /api/reservas?estado=&desde=&hasta=&clienteId=&habitacionId=` | cliente (propias), admin, recepcionista | listado con filtros |
 | `GET /api/reservas/:id` | cliente (propia), admin, recepcionista | detalle con habitaciones, precios y total (factura) |
 | `POST /api/reservas` | autenticado | crea una reserva; para clientes, el servidor usa el correo de su cuenta Google |
@@ -145,7 +149,8 @@ Todas las rutas (menos las rutas públicas de salud, autenticación e inicio OAu
 | `GET /api/admin/estadisticas` | admin | contadores, ocupación e ingresos |
 | `GET /api/admin/auditoria?entidad=&entidadId=&accion=&usuarioId=&desde=&hasta=` | admin | registro de auditoría |
 | `GET /api/admin/auditoria/acciones` | admin | acciones registradas (para el filtro) |
-| `GET /api/admin/logs/resumen`, `GET /api/admin/logs?nivel=&buscar=` | admin | lectura de los logs del día |
+| `GET /api/admin/logs/resumen?dia=` | admin | conteo por nivel y módulo del día, y los días con archivo |
+| `GET /api/admin/logs?dia=&nivel=&modulo=&buscar=&limite=` | admin | entradas del día; `nivel` es exacto (no mínimo) |
 | `POST /api/admin/liberar-bloqueos`, `POST /api/admin/reset` | admin | acciones de administración |
 
 **Códigos:** 200/201 éxito, 400 datos inválidos, 401 sin token o token inválido/vencido, 403 rol sin permiso, 404 no existe,
@@ -252,6 +257,8 @@ en 0 al terminar.
   que no vean actividad interna ni detalles de otros huéspedes y que el listado se filtre por correo.
 - **Contraseña local:** `cd backend && npm run probar:cuenta`. Verifica establecimiento desde Google, rechazo de claves débiles
   y exigencia de la contraseña actual en cambios desde una sesión local.
+- **Google solo para clientes:** `cd backend && npm run probar:google`. Comprueba que el personal no entre con Google y que
+  se anule la contraseña previa la primera vez que una cuenta registrada con correo entra con Google.
 - **UDP:** `cd backend && npm run probar:udp`. Comprueba que el servicio responda en loopback con conteos agregados y rechace
   mensajes distintos de `DISPONIBILIDAD`.
 - **Postman:** importa `postman/HotelSync_v2.postman_collection.json`. Ejecuta primero los dos logins: guardan `{{token}}` y
@@ -294,3 +301,58 @@ en 0 al terminar.
 - Docker con varias instancias y NGINX: `/api/salud` sirve para el chequeo del balanceador, `trust proxy` ya está configurado y
   el control de concurrencia ya está en la base de datos. El apartado temporal de 60 s y Socket.io necesitarán un almacén
   compartido (por ejemplo, Redis y su adaptador para Socket.io).
+
+## Reglas de negocio de clientes
+
+- La cédula identifica al cliente: 10 dígitos, sin dígito verificador, para poder usar números de ejemplo.
+- **Desde una reserva nunca se modifican los datos de un cliente.** Si la cédula ya existe, el formulario muestra la tarjeta
+  "Cliente registrado" con sus datos bloqueados; "No es esta persona" borra la cédula para corregirla. Si se envían datos
+  distintos por la API, el servidor responde 409 `CLIENTE_EXISTENTE` y no guarda nada.
+- Un correo solo puede pertenecer a un cliente.
+- **Pantalla Clientes** (recepcionista y admin): búsqueda, historial y edición. El correo y el teléfono se editan normalmente.
+  Cambiar la **cédula o el nombre** exige un motivo y, si lo hace un recepcionista, se notifica al admin.
+- **Cambios sensibles** (Administración): lista de cambios de cédula o nombre hechos por recepción, con antes, después,
+  motivo, quién y cuándo. El admin los marca como revisados. Se guarda en la tabla `auditoria` (acciones `editar_sensible`
+  y `revisar_cambio`), sin tablas nuevas.
+- **Cliente con cuenta de Google:** su primera reserva crea su perfil (cédula y nombre), unido a su cuenta por el correo. Desde
+  entonces la cédula y el nombre quedan fijos y solo puede cambiar su teléfono en "Mi perfil" (`GET/PUT /api/perfil`).
+  El correo de un cliente con cuenta de Google no se puede cambiar desde recepción.
+- Una reserva confirmada no se edita: solo se cancela si está activa.
+
+## Reglas de negocio de habitaciones
+
+- El admin las gestiona en **Administración > Habitaciones**. Elige el piso y el tipo; el número se genera solo:
+  número de piso + el siguiente número libre (`101`, `102`...). Si se eliminó una, su número se vuelve a usar.
+- Dos altas a la vez en el mismo piso no chocan: la transacción bloquea la fila del piso (`FOR UPDATE`).
+- **Agregar piso** crea el siguiente (`4`, "Cuarto piso").
+- **Editar:** solo el tipo. El número y el piso no cambian, y no se puede cambiar con un huésped alojado. Las reservas ya
+  hechas conservan el precio con el que se reservaron.
+- **Eliminar:** solo si la habitación nunca tuvo reservas y nadie la está reservando en ese momento. Si tiene historial,
+  se ofrece **Enviar a mantenimiento**, para no perder las facturas ni la auditoría.
+- Todo queda en la auditoría y los paneles se actualizan en tiempo real.
+
+## Accesos y cuentas
+
+- La pantalla de inicio tiene dos entradas:
+  - **Clientes** ("Iniciar sesión" o "Reserva tu habitación"): entran con correo y contraseña o con Google. Desde ahí
+    pueden **crear su cuenta** (`POST /api/auth/registro`), que siempre queda con rol `cliente`.
+  - **Personal del hotel**: solo correo y contraseña. Sin Google ni registro; las cuentas las crea el administrador.
+- `POST /api/auth/login` acepta `acceso: "cliente" | "personal"`. Si la contraseña es correcta pero la entrada no
+  corresponde, responde 403 indicando la entrada correcta; si la contraseña es errónea, el mensaje es genérico.
+- **Google solo para clientes.** Si el correo es de un admin o recepcionista, se rechaza y queda en la auditoría.
+- Si alguien entra con Google por primera vez a una cuenta creada con contraseña, Google demuestra que el correo es suyo:
+  se anula la contraseña anterior, se cierran sus otras sesiones y se le pide crear una nueva.
+- El registro no acepta un correo que ya pertenece a un cliente del hotel, para no vincular datos ajenos; esa persona
+  puede entrar con Google con ese correo.
+- **Administración > Usuarios** se divide en **Personal** (crear, editar, desactivar, eliminar; roles admin o
+  recepcionista) y **Cuentas de clientes** (cómo se registró, su cédula si ya reservó, activar, desactivar, eliminar).
+  Un cliente no se convierte en personal ni al revés. `GET /api/usuarios?tipo=personal|clientes`.
+- Si cambia la contraseña de una cuenta, las sesiones abiertas con la contraseña anterior dejan de servir.
+
+## Logs en el panel
+
+- **Administración > Logs** tiene un selector de **día** (los archivos se guardan 14 días).
+- Filtros de **nivel exacto** (elegir "Advertencia" muestra solo advertencias, no errores) y de **módulo**, además de la
+  búsqueda por texto. También se filtra haciendo clic en los conteos del resumen.
+- Las filas tienen color según el nivel; al hacer clic en una se ve el detalle completo (requestId, usuario, URL, estado,
+  duración y, en los errores, la pila).

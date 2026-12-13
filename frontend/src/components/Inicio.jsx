@@ -30,7 +30,10 @@ export default function Inicio({ alEntrar }) {
           </svg>
           <span>HotelSync</span>
         </div>
-        <button type="button" className="boton boton--principal" onClick={alEntrar}>Iniciar sesión</button>
+        <div className="inicio__accesos">
+          <button type="button" className="boton boton--texto" onClick={() => alEntrar('personal')}>Personal del hotel</button>
+          <button type="button" className="boton boton--principal" onClick={() => alEntrar('cliente')}>Iniciar sesión</button>
+        </div>
       </header>
 
       <section className="inicio__hero">
@@ -38,7 +41,7 @@ export default function Inicio({ alEntrar }) {
           <p className="inicio__etiqueta">Descanso, comodidad y atención cercana</p>
           <h1>Tu próxima estadía<br /><span>empieza aquí.</span></h1>
           <p className="inicio__descripcion">Encuentra el espacio ideal para descansar. Explora nuestras habitaciones y reserva de forma sencilla.</p>
-          <button type="button" className="boton boton--laton" onClick={alEntrar}>Reserva tu habitación</button>
+          <button type="button" className="boton boton--laton" onClick={() => alEntrar('cliente')}>Reserva tu habitación</button>
           <span className={`conexion ${conectado ? 'conexion--ok' : 'conexion--caida'}`}>
             <span className="conexion__punto" aria-hidden="true" />
             {conectado ? 'Disponibilidad actualizada en tiempo real' : 'Conectando con disponibilidad…'}

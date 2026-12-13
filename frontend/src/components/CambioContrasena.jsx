@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { esContrasenaValida } from '../utils';
 
-export default function CambioContrasena({ usuario, onCerrar, onCompletar, obligatoria = false }) {
+export default function CambioContrasena({ usuario, onCerrar, onCompletar, obligatoria = false, aviso = '' }) {
   const dialogo = useRef(null);
   const [contrasenaActual, setContrasenaActual] = useState('');
   const [contrasenaNueva, setContrasenaNueva] = useState('');
@@ -26,7 +26,7 @@ export default function CambioContrasena({ usuario, onCerrar, onCompletar, oblig
       return;
     }
     if (!esContrasenaValida(contrasenaNueva)) {
-      setError('La contraseña debe tener exactamente 8 caracteres con mayúscula, minúscula, número y símbolo.');
+      setError('La contraseña debe tener mínimo 8 caracteres con mayúscula, minúscula, número y símbolo.');
       return;
     }
 
@@ -66,6 +66,7 @@ export default function CambioContrasena({ usuario, onCerrar, onCompletar, oblig
         </div>
       </div>
       <div className="modal__cuerpo">
+        {aviso && <p className="mensaje mensaje--aviso" role="status">{aviso}</p>}
         <p className="formulario__tiempo">
           {usaGoogle
             ? 'Tu sesión está verificada por Google; no necesitas conocer la contraseña aleatoria inicial.'
@@ -82,14 +83,14 @@ export default function CambioContrasena({ usuario, onCerrar, onCompletar, oblig
           <label className="campo">
             <span>Nueva contraseña</span>
             <input type="password" autoComplete="new-password" value={contrasenaNueva}
-              onChange={(e) => setContrasenaNueva(e.target.value)} minLength={8} maxLength={8} required />
+              onChange={(e) => setContrasenaNueva(e.target.value)} minLength={8} maxLength={72} required />
           </label>
           <label className="campo">
             <span>Repite la nueva contraseña</span>
             <input type="password" autoComplete="new-password" value={confirmacion}
-              onChange={(e) => setConfirmacion(e.target.value)} minLength={8} maxLength={8} required />
+              onChange={(e) => setConfirmacion(e.target.value)} minLength={8} maxLength={72} required />
           </label>
-          <p className="mensaje">Usa exactamente 8 caracteres, con mayúscula, minúscula, número y símbolo.</p>
+          <p className="mensaje">Usa mínimo 8 caracteres, con mayúscula, minúscula, número y símbolo.</p>
           {error && <p className="mensaje mensaje--error" role="alert">{error}</p>}
           {mensaje && <p className="mensaje mensaje--aviso" role="status">{mensaje}</p>}
           <div className="formulario__botones">

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ETIQUETAS, ETIQUETAS_RESERVA, dinero, fechaCorta, noches, sumarDias, incluyeHabitacion, esCedulaEcuador } from '../utils';
+import { ETIQUETAS, ETIQUETAS_RESERVA, dinero, fechaCorta, noches, sumarDias, incluyeHabitacion, esCedula, correoOculto } from '../utils';
 import Factura from './Factura';
 
 const ACCIONES_POR_ESTADO = {
@@ -13,8 +13,9 @@ const ACCIONES_POR_ESTADO = {
   mantenimiento: [{ accion: 'mantenimiento-off', texto: 'Terminar mantenimiento', principal: true }],
 };
 
-const FORM_VACIO = (hoy, usuario) => ({
-  cedula: '', nombre: usuario?.nombre || '', correo: usuario?.correo || '',
+//vacio; cliente usa su correo
+const FORM_VACIO = (hoy, usuario, esCliente) => ({
+  cedula: '', nombre: '', correo: esCliente ? usuario.correo : '',
   telefono: '', entrada: hoy, salida: sumarDias(hoy, 1),
 });
 
@@ -27,9 +28,12 @@ export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSo
   const [detalles, setDetalles] = useState([]);
   const [ocupado, setOcupado] = useState(false);
   const [ahora, setAhora] = useState(Date.now());
-  const [form, setForm] = useState(() => FORM_VACIO(hoy, usuario));
-  const [clienteConocido, setClienteConocido] = useState(false);
+  const [form, setForm] = useState(() => FORM_VACIO(hoy, usuario, esCliente));
+  const [registrado, setRegistrado] = useState(null);
+  const [perfil, setPerfil] = useState(null);
+  const cedulaRef = useRef(null);
   const [recibo, setRecibo] = useState(null);
+  const [conflicto, setConflicto] = useState(null);
 
   const esMio = !!bloqueo && bloqueo.socketId === miSocketId;
   const bloqueadaPorOtro = !!bloqueo && !esMio;
@@ -72,8 +76,19 @@ export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSo
     setOcupado(true);
     const r = await acciones.bloquear(h.id);
     setOcupado(false);
-    if (r.ok) { setAhora(Date.now()); setForm(FORM_VACIO(hoy, usuario)); setClienteConocido(false); setPaso('form'); }
-    else mostrarError(r);
+    if (!r.ok) return mostrarError(r);
+    setAhora(Date.now());
+    setRegistrado(null);
+    const vacio = FORM_VACIO(hoy, usuario, esCliente);
+    //perfil fijo del cliente
+    if (esCliente) {
+      const p = await acciones.miPerfil();
+      setPerfil(p);
+      setForm(p ? { ...vacio, cedula: p.cedula, nombre: p.nombre, telefono: p.telefono || '' } : vacio);
+    } else {
+      setForm(vacio);
+    }
+    setPaso('form');
   }
 
   async function volverAlDetalle() {
@@ -98,33 +113,63 @@ export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSo
     else mostrarError(res);
   }
 
-  //autocompletar cliente
+  //buscar cliente por cedula
   async function alSalirDeCedula() {
-    if (esCliente || !esCedulaEcuador(form.cedula)) return;
+    if (esCliente || registrado || !esCedula(form.cedula)) return;
     const c = await acciones.buscarCliente(form.cedula);
-    setClienteConocido(!!c);
-    if (c) setForm((f) => ({ ...f, nombre: f.nombre || c.nombre, correo: f.correo || c.correo, telefono: f.telefono || c.telefono }));
+    if (!c) return;
+    setRegistrado(c);
+    setForm((f) => ({ ...f, nombre: c.nombre, correo: c.correo, telefono: c.telefono || '' }));
+  }
+
+  //cedula equivocada
+  function noEsEstaPersona() {
+    setRegistrado(null);
+    setForm((f) => ({ ...f, cedula: '', nombre: '', correo: '', telefono: '' }));
+    setTimeout(() => cedulaRef.current && cedulaRef.current.focus(), 0);
   }
 
   function revisar(e) {
     e.preventDefault();
     limpiarError();
-    if (!esCedulaEcuador(form.cedula)) {
-      setError('Ingrese una cédula ecuatoriana válida (provincia y dígito verificador correctos).');
+    if (!esCedula(form.cedula)) {
+      setError('La cédula debe tener 10 dígitos.');
       return;
     }
     setPaso('factura');
   }
 
-  async function confirmar() {
+  //usar datos ya registrados
+  function usarRegistrados() {
+    const reg = { ...form, ...conflicto.registrado, telefono: conflicto.registrado.telefono || '' };
+    setForm(reg);
+    confirmar(reg);
+  }
+
+  function corregirCedula() {
+    setConflicto(null);
+    setPaso('form');
+  }
+
+  async function confirmar(datosCliente = form) {
     limpiarError();
+    setConflicto(null);
     setOcupado(true);
     confirmando.current = true;
     const r = await acciones.crearReserva({
       habitacionIds: [h.id], fechaEntrada: form.entrada, fechaSalida: form.salida,
-      cliente: { cedula: form.cedula.trim(), nombre: form.nombre.trim(), correo: form.correo.trim(), telefono: form.telefono.trim() },
+      cliente: {
+        cedula: form.cedula.trim(), nombre: datosCliente.nombre.trim(),
+        correo: datosCliente.correo.trim(), telefono: (datosCliente.telefono || '').trim(),
+      },
     });
     setOcupado(false);
+    //cedula de otro cliente
+    if (!r.ok && r.codigo === 'CLIENTE_EXISTENTE') {
+      confirmando.current = false;
+      setConflicto(r.datos);
+      return;
+    }
     if (r.ok) {
       setRecibo(r.reserva);
       setPaso('recibo');
@@ -137,7 +182,8 @@ export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSo
   }
 
   const campo = (nombre) => (e) => {
-    setForm({ ...form, [nombre]: e.target.value });
+    const valor = nombre === 'cedula' ? e.target.value.replace(/\D/g, '') : e.target.value;
+    setForm({ ...form, [nombre]: valor });
     if (nombre === 'cedula') setError('');
   };
   const cantNoches = form.salida > form.entrada ? noches(form.entrada, form.salida) : 0;
@@ -215,17 +261,43 @@ export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSo
 
         {paso === 'form' && (
           <form className="formulario" onSubmit={revisar}>
-            <label className="campo"><span>Cédula {clienteConocido && <em className="campo__nota">cliente registrado</em>}</span>
-              <input value={form.cedula} onChange={campo('cedula')} onBlur={alSalirDeCedula} inputMode="numeric" pattern="\d{10}"
-                title="Cédula ecuatoriana válida de 10 dígitos" maxLength={10} minLength={10} required autoFocus /></label>
-            <label className="campo"><span>Nombre completo</span>
-              <input value={form.nombre} onChange={campo('nombre')} minLength={3} maxLength={100} required /></label>
-            <div className="formulario__fechas">
-              <label className="campo"><span>{esCliente ? 'Correo de Google' : 'Correo'}</span>
-                <input type="email" value={form.correo} onChange={campo('correo')} maxLength={100} required readOnly={esCliente} /></label>
-              <label className="campo"><span>Teléfono (opcional)</span>
-                <input value={form.telefono} onChange={campo('telefono')} inputMode="tel" pattern="\d{7,15}" title="Usa de 7 a 15 dígitos" maxLength={15} /></label>
-            </div>
+            <label className="campo"><span>Cédula</span>
+              <input ref={cedulaRef} value={form.cedula} onChange={campo('cedula')} onBlur={alSalirDeCedula} inputMode="numeric" pattern="\d{10}"
+                title="10 dígitos" maxLength={10} minLength={10} required autoFocus
+                readOnly={!!registrado || (esCliente && !!perfil)} /></label>
+
+            {registrado ? (
+              <div className="tarjeta-cliente">
+                <p className="tarjeta-cliente__titulo">Cliente registrado</p>
+                <p className="tarjeta-cliente__nombre">{registrado.nombre}
+                  {registrado.vinculado && <span className="insignia insignia--en_curso">Cuenta Google</span>}</p>
+                <p>{correoOculto(registrado.correo)} · {registrado.telefono || 'sin teléfono'}</p>
+                <p>{registrado.reservas === 1 ? '1 reserva anterior' : `${registrado.reservas} reservas anteriores`}</p>
+                <div className="tarjeta-cliente__pie">
+                  <span>Para corregir sus datos usa la sección Clientes.</span>
+                  <button type="button" className="boton boton--texto boton--peligro" onClick={noEsEstaPersona}>No es esta persona</button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <label className="campo"><span>Nombre completo</span>
+                  <input value={form.nombre} onChange={campo('nombre')} minLength={3} maxLength={100} required
+                    readOnly={esCliente && !!perfil} /></label>
+                <div className="formulario__fechas">
+                  <label className="campo"><span>{esCliente ? 'Correo de tu cuenta' : 'Correo'}</span>
+                    <input type="email" value={form.correo} onChange={campo('correo')} maxLength={100} required readOnly={esCliente} /></label>
+                  <label className="campo"><span>Teléfono (opcional)</span>
+                    <input value={form.telefono} onChange={campo('telefono')} inputMode="tel" pattern="\d{7,15}" title="Usa de 7 a 15 dígitos" maxLength={15} /></label>
+                </div>
+                {esCliente && (
+                  <p className="mensaje">
+                    {perfil
+                      ? 'Tu cédula y tu nombre están fijos. Para corregirlos acércate a recepción.'
+                      : 'Tu cédula y tu nombre quedarán fijos en tu perfil después de esta reserva.'}
+                  </p>
+                )}
+              </>
+            )}
             <div className="formulario__fechas">
               <label className="campo"><span>Entrada</span>
                 <input type="date" min={hoy} value={form.entrada} onChange={campo('entrada')} required /></label>
@@ -244,13 +316,37 @@ export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSo
           </form>
         )}
 
-        {paso === 'factura' && (
+        {paso === 'factura' && conflicto && (
+          <div className="conflicto" role="alert">
+            <h3>Esta cédula ya está registrada</h3>
+            <p>La cédula <strong>{form.cedula}</strong> pertenece a otro cliente con datos distintos. Desde una reserva no se modifican
+              datos: corrige la cédula o reserva con los datos registrados. Para editar al cliente usa la sección Clientes.</p>
+            <table className="conflicto__tabla">
+              <thead><tr><th /><th>Registrado</th><th>Escribiste</th></tr></thead>
+              <tbody>
+                {['nombre', 'correo', 'telefono'].map((c) => (
+                  <tr key={c} className={conflicto.diferencias.includes(c) ? 'conflicto__distinto' : ''}>
+                    <th>{c === 'telefono' ? 'Teléfono' : c[0].toUpperCase() + c.slice(1)}</th>
+                    <td>{conflicto.registrado[c] || '-'}</td>
+                    <td>{form[c] || '-'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="formulario__botones">
+              <button type="button" className="boton boton--suave" onClick={corregirCedula} disabled={ocupado}>Corregir la cédula</button>
+              <button type="button" className="boton boton--principal" onClick={usarRegistrados} disabled={ocupado}>Usar los datos registrados</button>
+            </div>
+          </div>
+        )}
+
+        {paso === 'factura' && !conflicto && (
           <>
             <Factura habitaciones={[{ numero: h.numero, tipo: h.tipo, precioNoche: h.precioBase, subtotal: cantNoches * h.precioBase }]}
               cliente={form} entrada={form.entrada} salida={form.salida} noches={cantNoches} total={cantNoches * h.precioBase} />
             <div className="formulario__botones">
               <button type="button" className="boton boton--suave" onClick={() => setPaso('form')} disabled={ocupado}>Volver al formulario</button>
-              <button type="button" className="boton boton--principal" onClick={confirmar} disabled={ocupado}>
+              <button type="button" className="boton boton--principal" onClick={() => confirmar()} disabled={ocupado}>
                 {ocupado ? 'Procesando…' : 'Confirmar reserva'}
               </button>
             </div>

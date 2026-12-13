@@ -12,23 +12,11 @@ export const ETIQUETAS_RESERVA = { activa: 'Activa', en_curso: 'En curso', final
 
 export const ROLES = { admin: 'Administrador', recepcionista: 'Recepcionista', cliente: 'Cliente' };
 
-export function esCedulaEcuador(cedula) {
-  if (!/^\d{10}$/.test(cedula)) return false;
-  const provincia = Number(cedula.slice(0, 2));
-  if ((provincia < 1 || provincia > 24) && provincia !== 30) return false;
-  if (Number(cedula[2]) >= 6) return false;
-
-  const suma = [...cedula.slice(0, 9)].reduce((total, digito, indice) => {
-    let valor = Number(digito) * (indice % 2 === 0 ? 2 : 1);
-    if (valor > 9) valor -= 9;
-    return total + valor;
-  }, 0);
-  return (10 - (suma % 10)) % 10 === Number(cedula[9]);
-}
+export const esCedula = (cedula) => /^\d{10}$/.test(cedula);
 
 export function esContrasenaValida(contrasena) {
   return typeof contrasena === 'string'
-    && contrasena.length === 8
+    && contrasena.length >= 8
     && /[a-z]/.test(contrasena)
     && /[A-Z]/.test(contrasena)
     && /\d/.test(contrasena)
@@ -66,3 +54,11 @@ export const numerosHabitaciones = (reserva) => (reserva.habitaciones || []).map
 
 //reserva incluye habitacion
 export const incluyeHabitacion = (reserva, habitacionId) => (reserva.habitaciones || []).some((h) => h.id === habitacionId);
+
+//correo parcialmente oculto
+export function correoOculto(correo) {
+  const [usuario, dominio] = String(correo || '').split('@');
+  if (!dominio) return correo || '';
+  const visible = usuario.length <= 2 ? usuario[0] : `${usuario[0]}${'*'.repeat(Math.min(usuario.length - 2, 6))}${usuario.slice(-1)}`;
+  return `${visible}@${dominio}`;
+}

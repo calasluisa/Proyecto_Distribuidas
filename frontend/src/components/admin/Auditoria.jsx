@@ -11,6 +11,7 @@ const ACCIONES = {
   checkin: 'Check-in', checkout: 'Check-out', 'limpieza-terminada': 'Limpieza terminada',
   'mantenimiento-on': 'Inicio de mantenimiento', 'mantenimiento-off': 'Fin de mantenimiento',
   reset: 'Reseteo del hotel', liberar_bloqueos: 'Liberar bloqueos',
+  editar_sensible: 'Cambio de cédula o nombre', revisar_cambio: 'Revisión de cambio sensible',
 };
 const nombreAccion = (a) => ACCIONES[a] || a;
 

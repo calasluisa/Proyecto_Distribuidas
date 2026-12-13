@@ -3,7 +3,7 @@ import { crearSocket, pedir } from '../socket';
 import { api } from '../api';
 
 const inicial = {
-  conectado: false, cargado: false, hoy: '', version: 0,
+  conectado: false, cargado: false, hoy: '', version: 0, cambiosVersion: 0, ultimoCambio: null,
   pisos: [], tipos: [], habitaciones: [], reservas: [], bloqueos: {}, eventos: [],
 };
 
@@ -11,6 +11,9 @@ const porFecha = (a, b) => a.fechaEntrada.localeCompare(b.fechaEntrada) || a.id 
 
 function reducer(estado, accion) {
   switch (accion.tipo) {
+    //aviso de cambio sensible
+    case 'cambioSensible':
+      return { ...estado, cambiosVersion: estado.cambiosVersion + 1, ultimoCambio: accion.datos };
     case 'conexion':
       return { ...estado, conectado: accion.valor };
     case 'init': {
@@ -99,6 +102,7 @@ export function useHotel(sesion, alSesionInvalida) {
     socket.on('evento-nuevo', (evento) => dispatch({ tipo: 'evento', evento }));
     socket.on('estado-reiniciado', recargar);
     socket.on('catalogo-cambiado', recargar);
+    socket.on('cambio-sensible', (datos) => dispatch({ tipo: 'cambioSensible', datos }));
 
     return () => {
       socket.removeAllListeners();
@@ -132,6 +136,10 @@ export function useHotel(sesion, alSesionInvalida) {
         if (r.reserva) dispatch({ tipo: 'reserva', reserva: r.reserva });
       }
       return r;
+    },
+    async miPerfil() {
+      const r = await api('/perfil');
+      return r.ok ? r.perfil : null;
     },
     async buscarCliente(cedula) {
       const r = await api(`/clientes?cedula=${encodeURIComponent(cedula)}`);

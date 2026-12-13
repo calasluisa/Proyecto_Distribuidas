@@ -5,8 +5,26 @@ import Info from '../Info';
 
 const NUEVO = { nombre: '', correo: '', contrasena: '', rol: 'recepcionista' };
 
-//gestion de usuarios
+const ROLES_PERSONAL = { admin: ROLES.admin, recepcionista: ROLES.recepcionista };
+
+//personal y clientes separados
 export default function Usuarios({ avisar, usuario }) {
+  const [vista, setVista] = useState('personal');
+  return (
+    <>
+      <div className="segmentos segmentos--sub" role="tablist">
+        <button type="button" role="tab" aria-selected={vista === 'personal'} aria-pressed={vista === 'personal'}
+          onClick={() => setVista('personal')}>Personal</button>
+        <button type="button" role="tab" aria-selected={vista === 'clientes'} aria-pressed={vista === 'clientes'}
+          onClick={() => setVista('clientes')}>Cuentas de clientes</button>
+      </div>
+      {vista === 'personal' ? <Personal avisar={avisar} usuario={usuario} /> : <CuentasClientes avisar={avisar} />}
+    </>
+  );
+}
+
+//admin y recepcionistas
+function Personal({ avisar, usuario }) {
   const [lista, setLista] = useState([]);
   const [form, setForm] = useState(NUEVO);
   const [editando, setEditando] = useState(null);
@@ -14,7 +32,7 @@ export default function Usuarios({ avisar, usuario }) {
   const [recarga, setRecarga] = useState(0);
 
   useEffect(() => {
-    api('/usuarios').then((r) => { if (r.ok) setLista(r.datos); else setError({ error: r.error }); });
+    api('/usuarios?tipo=personal').then((r) => { if (r.ok) setLista(r.datos); else setError({ error: r.error }); });
   }, [recarga]);
 
   const campo = (nombre) => (e) => setForm({ ...form, [nombre]: e.target.value });
@@ -36,7 +54,7 @@ export default function Usuarios({ avisar, usuario }) {
     e.preventDefault();
     setError(null);
     if ((!editando || form.contrasena) && !esContrasenaValida(form.contrasena)) {
-      setError({ error: 'La contraseña debe tener exactamente 8 caracteres con mayúscula, minúscula, número y símbolo.' });
+      setError({ error: 'La contraseña debe tener mínimo 8 caracteres con mayúscula, minúscula, número y símbolo.' });
       return;
     }
     let r;
@@ -74,8 +92,8 @@ export default function Usuarios({ avisar, usuario }) {
     <div className="admin-grid">
       <section className="bloque">
         <h2 className="bloque__titulo">
-          Usuarios <span className="bloque__cuenta">{lista.length}</span>
-          <Info texto="Desactivar bloquea el acceso y se puede revertir. Eliminar borra la cuenta para siempre; sus reservas quedan registradas con su nombre." />
+          Personal <span className="bloque__cuenta">{lista.length}</span>
+          <Info texto="Administradores y recepcionistas. Entran por el acceso del personal, solo con correo y contraseña. Desactivar bloquea el acceso y se puede revertir; eliminar borra la cuenta." />
         </h2>
         <div className="tabla-envoltura">
           <table className="tabla">
@@ -110,18 +128,18 @@ export default function Usuarios({ avisar, usuario }) {
       </section>
 
       <section className="bloque">
-        <h2 className="bloque__titulo">{editando ? `Editar a ${editando.nombre}` : 'Nuevo usuario'}</h2>
+        <h2 className="bloque__titulo">{editando ? `Editar a ${editando.nombre}` : 'Nuevo miembro del personal'}</h2>
         <form className="formulario formulario--simple" onSubmit={guardar}>
           <label className="campo"><span>Nombre</span><input value={form.nombre} onChange={campo('nombre')} minLength={3} maxLength={100} required /></label>
           <label className="campo"><span>Correo</span><input type="email" value={form.correo} onChange={campo('correo')} maxLength={100} required /></label>
           <label className="campo">
             <span>{editando ? 'Nueva contraseña (opcional)' : 'Contraseña inicial'}</span>
             <input type="password" value={form.contrasena} onChange={campo('contrasena')}
-              minLength={8} maxLength={8} autoComplete="new-password" required={!editando} />
+              minLength={8} maxLength={72} autoComplete="new-password" required={!editando} />
           </label>
           <label className="campo"><span>Rol</span>
             <select value={form.rol} onChange={campo('rol')} disabled={editando && editando.id === usuario.id}>
-              {Object.entries(ROLES).map(([valor, texto]) => <option key={valor} value={valor}>{texto}</option>)}
+              {Object.entries(ROLES_PERSONAL).map(([valor, texto]) => <option key={valor} value={valor}>{texto}</option>)}
             </select>
           </label>
           {error && (
@@ -137,5 +155,76 @@ export default function Usuarios({ avisar, usuario }) {
         </form>
       </section>
     </div>
+  );
+}
+
+//solo consulta y acceso
+function CuentasClientes({ avisar }) {
+  const [lista, setLista] = useState([]);
+  const [q, setQ] = useState('');
+  const [error, setError] = useState('');
+  const [recarga, setRecarga] = useState(0);
+
+  useEffect(() => {
+    api('/usuarios?tipo=clientes').then((r) => { if (r.ok) setLista(r.datos); else setError(r.error); });
+  }, [recarga]);
+
+  const recargar = () => setRecarga((n) => n + 1);
+  const texto = q.trim().toLowerCase();
+  const visibles = texto
+    ? lista.filter((c) => c.nombre.toLowerCase().includes(texto) || c.correo.includes(texto) || (c.cedula || '').includes(texto))
+    : lista;
+
+  async function cambiarActivo(cuenta) {
+    const r = await api(`/usuarios/${cuenta.id}`, { metodo: 'PUT', cuerpo: { activo: !cuenta.activo } });
+    avisar(r.ok ? `Cuenta de ${cuenta.nombre} ${cuenta.activo ? 'desactivada' : 'activada'}.` : r.error, r.ok ? 'ok' : 'error');
+    if (r.ok) recargar();
+  }
+
+  async function eliminar(cuenta) {
+    if (!window.confirm(`¿Eliminar la cuenta de ${cuenta.nombre}?\n\nSus reservas y su ficha de cliente se conservan; solo pierde el acceso en línea.`)) return;
+    const r = await api(`/usuarios/${cuenta.id}`, { metodo: 'DELETE' });
+    avisar(r.ok ? r.message : r.error, r.ok ? 'ok' : 'error');
+    if (r.ok) recargar();
+  }
+
+  return (
+    <section className="bloque">
+      <h2 className="bloque__titulo">
+        Cuentas de clientes <span className="bloque__cuenta">{lista.length}</span>
+        <Info texto="Los clientes crean su cuenta solos, con correo o con Google. Aquí solo se activan, desactivan o eliminan; sus datos se corrigen en la sección Clientes." />
+      </h2>
+      <label className="campo campo--buscar">
+        <span>Buscar</span>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre, correo o cédula" />
+      </label>
+      {error && <p className="mensaje mensaje--error" role="alert">{error}</p>}
+      <div className="tabla-envoltura">
+        <table className="tabla">
+          <thead><tr><th>Nombre</th><th>Correo</th><th>Registro</th><th>Perfil</th><th>Estado</th><th>Desde</th><th /></tr></thead>
+          <tbody>
+            {visibles.length === 0 && <tr><td colSpan={7} className="tabla__vacia">Sin cuentas de clientes</td></tr>}
+            {visibles.map((c) => (
+              <tr key={c.id} className={c.activo ? '' : 'tabla__inactivo'}>
+                <td>{c.nombre}</td>
+                <td>{c.correo}</td>
+                <td>
+                  {c.creadoConGoogle ? 'Google' : 'Correo'}
+                  {!c.creadoConGoogle && c.usaGoogle && <span className="tabla__nota"> (luego Google)</span>}
+                  {c.creadoConGoogle && c.contrasenaConfigurada && <span className="tabla__nota"> (con contraseña)</span>}
+                </td>
+                <td>{c.cedula ? `Cédula ${c.cedula}` : <span className="tabla__nota">Sin reservas aún</span>}</td>
+                <td><span className={`insignia ${c.activo ? 'insignia--en_curso' : 'insignia--cancelada'}`}>{c.activo ? 'Activa' : 'Inactiva'}</span></td>
+                <td>{fechaHora(c.creadoEn).slice(0, 10)}</td>
+                <td className="tabla__acciones">
+                  <button type="button" className="boton boton--texto" onClick={() => cambiarActivo(c)}>{c.activo ? 'Desactivar' : 'Activar'}</button>
+                  <button type="button" className="boton boton--texto boton--peligro" onClick={() => eliminar(c)}>Eliminar</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }

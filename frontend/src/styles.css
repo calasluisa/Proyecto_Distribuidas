@@ -74,6 +74,10 @@ code { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-siz
   display: grid; gap: 16px; border-top: 8px solid var(--nogal);
   box-shadow: 0 18px 40px -22px rgba(22, 34, 44, .55);
 }
+.login__titulo { font-family: var(--titulo); font-size: 24px; margin: 0; }
+.login__cambio { margin: 0; text-align: center; font-size: 14px; }
+.login__pie { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.inicio__accesos { display: flex; align-items: center; gap: 12px; }
 .login__marca { font-family: var(--titulo); font-size: 44px; font-weight: 700; line-height: 1; }
 .login__separador { display: flex; align-items: center; gap: 12px; color: var(--tinta-suave); font-size: 13px; }
 .login__separador::before, .login__separador::after { content: ''; height: 1px; flex: 1; background: var(--linea); }
@@ -266,6 +270,16 @@ code { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-siz
 .admin-ayuda { color: var(--tinta-suave); font-size: 13px; }
 .admin-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
 .admin-grid--logs { grid-template-columns: 300px minmax(0, 1fr); }
+.segmentos--sub { margin-bottom: 16px; width: fit-content; }
+.tabla__nota { color: var(--tinta-suave); font-size: 13px; }
+.campo--buscar { max-width: 360px; margin-bottom: 12px; }
+.admin-columna { display: grid; gap: 20px; }
+.tabla__grupo td { background: var(--muro); font-weight: 600; font-size: 13px; }
+.tabla__vacia { color: var(--tinta-suave); font-style: italic; }
+.tabla--habitaciones select { padding: 4px 6px; }
+.estado-hab { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.estado-hab::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--estado); }
+.confirmar-piso p { margin: 0 0 10px; }
 .subtitulo { font-family: var(--titulo); font-size: 18px; font-weight: 600; margin: 12px 0 4px; }
 .filtros-tabla { margin-bottom: 12px; }
 .selector input { padding: 7px 10px; }
@@ -292,11 +306,27 @@ code { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-siz
 .nivel--info { background: #d4ebe2; color: #14503c; }
 .nivel--http { background: #d6e6f2; color: #1d4f72; }
 .logs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 560px; overflow-y: auto; font-size: 13px; }
-.logs li { display: grid; grid-template-columns: 64px 54px 90px 1fr; gap: 8px; align-items: start; border-bottom: 1px solid var(--linea); padding-bottom: 6px; }
+.logs__fila { --nivel: var(--linea); --fondo-nivel: transparent; border-left: 4px solid var(--nivel); background: var(--fondo-nivel); border-radius: 4px; }
+.logs__fila--error { --nivel: var(--ocupada); --fondo-nivel: #fbefed; }
+.logs__fila--warn { --nivel: var(--reservada); --fondo-nivel: #fdf6e7; }
+.logs__fila--info { --nivel: var(--disponible); }
+.logs__fila--http { --nivel: var(--limpieza); }
+.logs__resumen { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid; grid-template-columns: 64px 54px 90px 1fr; gap: 8px; align-items: start; padding: 6px 8px; }
+.logs__resumen:hover { background: rgba(0, 0, 0, 0.04); }
+.logs__resumen:focus-visible { outline: 2px solid var(--laton); outline-offset: -2px; }
+.logs__detalle { padding: 4px 12px 10px; border-top: 1px dashed var(--linea); }
+.logs__detalle dl { display: grid; grid-template-columns: 120px 1fr; gap: 4px 12px; margin: 8px 0 0; }
+.logs__detalle dt { color: var(--tinta-suave); }
+.logs__detalle dd { margin: 0; overflow-wrap: anywhere; }
+.logs__detalle code { white-space: pre-wrap; }
+.logs__pila { margin: 8px 0 0; padding: 8px; background: var(--muro); border-radius: 6px; overflow-x: auto; font-size: 12px; }
+.conteo--filtro button { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: flex; justify-content: space-between; align-items: center; padding: 3px 6px; border-radius: 6px; }
+.conteo--filtro button:hover { background: var(--muro); }
+.conteo--filtro button[aria-pressed="true"] { background: var(--nogal); color: #fff; }
+.conteo--filtro button:focus-visible { outline: 2px solid var(--laton); }
 .logs time { color: var(--tinta-suave); font-variant-numeric: tabular-nums; }
 .logs__modulo { color: var(--tinta-suave); }
 .logs__mensaje { min-width: 0; overflow-wrap: anywhere; }
-.logs__meta { display: block; color: var(--tinta-suave); margin-top: 2px; }
 
 /* pantalla de inicio */
 .inicio { max-width: 1240px; margin: 0 auto; padding: 0 28px 56px; min-height: 100vh; display: grid; align-content: start; gap: 44px; }
@@ -353,6 +383,41 @@ code { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-siz
   padding: 10px 12px; border-radius: 8px; box-shadow: 0 10px 24px -10px rgba(0, 0, 0, .6); text-align: left;
 }
 
+/* cedula ya registrada */
+.conflicto { display: grid; gap: 10px; background: #fbf1df; border: 1px solid var(--reservada); border-radius: 10px; padding: 14px 16px; }
+.conflicto h3 { font-family: var(--titulo); font-size: 22px; font-weight: 600; }
+.conflicto__tabla { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; font-size: 14px; }
+.conflicto__tabla th, .conflicto__tabla td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--linea); }
+.conflicto__tabla thead th { color: var(--tinta-suave); font-weight: 500; font-size: 13px; }
+.conflicto__tabla tbody th { color: var(--tinta-suave); font-weight: 500; width: 22%; }
+.conflicto__distinto td { background: #fde8c4; font-weight: 600; }
+
+/* tarjeta cliente registrado */
+.tarjeta-cliente { display: grid; gap: 2px; background: #eef5f1; border: 1px solid #b9d8c8; border-left: 5px solid var(--disponible); border-radius: 10px; padding: 12px 14px; font-size: 14px; color: var(--tinta-suave); }
+.tarjeta-cliente__titulo { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--disponible); }
+.tarjeta-cliente__nombre { font-family: var(--titulo); font-size: 24px; font-weight: 600; color: var(--tinta); display: flex; align-items: center; gap: 8px; }
+.tarjeta-cliente__pie { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; font-size: 13px; }
+
+/* clientes y cambios */
+.contador { display: inline-block; margin-left: 6px; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--ocupada); color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
+.clientes { grid-template-columns: minmax(0, 1fr) 400px; }
+.tabla__elegida td { background: #e3ece7; }
+.ficha-cliente { display: grid; grid-template-columns: 90px 1fr; gap: 4px 10px; margin: 0 0 12px; font-size: 14px; }
+.ficha-cliente dt { color: var(--tinta-suave); }
+.ficha-cliente dd { margin: 0; overflow-wrap: anywhere; }
+.historial { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.historial li { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--linea); padding-top: 6px; }
+.cambios { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.cambio { border: 1px solid var(--reservada); border-radius: 10px; padding: 12px 14px; display: grid; gap: 8px; background: #fffaf0; }
+.cambio--revisado { border-color: var(--linea); background: var(--papel); }
+.cambio__cabecera { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.cambio__cabecera span { color: var(--tinta-suave); font-size: 13px; }
+.cambio__pie { display: flex; justify-content: flex-end; }
+
+/* campos bloqueados */
+.campo input[readonly] { background: var(--muro); color: var(--tinta-suave); cursor: not-allowed; }
+.cabecera__fecha { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
 /* aviso temporal */
 .aviso {
   position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 20; max-width: calc(100vw - 32px);
@@ -361,7 +426,7 @@ code { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-siz
 .aviso--error { background: var(--ocupada); }
 
 @media (max-width: 1000px) {
-  .contenido, .admin-grid, .admin-grid--logs { grid-template-columns: 1fr; }
+  .contenido, .admin-grid, .admin-grid--logs, .clientes { grid-template-columns: 1fr; }
   .inicio__hero { grid-template-columns: 1fr 1fr; gap: 18px; padding: 24px; }
   .inicio__hero-texto { padding: 4px; }
   .lateral { position: static; }
