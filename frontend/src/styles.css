@@ -305,13 +305,16 @@ code { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-siz
 .nivel--warn { background: #f6e3b8; color: #5a3d06; }
 .nivel--info { background: #d4ebe2; color: #14503c; }
 .nivel--http { background: #d6e6f2; color: #1d4f72; }
+.nivel--verbose { background: #e5def2; color: #4d3674; }
+.nivel--debug { background: #e5e8eb; color: #39434a; }
 .logs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 560px; overflow-y: auto; font-size: 13px; }
 .logs__fila { --nivel: var(--linea); --fondo-nivel: transparent; border-left: 4px solid var(--nivel); background: var(--fondo-nivel); border-radius: 4px; }
 .logs__fila--error { --nivel: var(--ocupada); --fondo-nivel: #fbefed; }
 .logs__fila--warn { --nivel: var(--reservada); --fondo-nivel: #fdf6e7; }
 .logs__fila--info { --nivel: var(--disponible); }
 .logs__fila--http { --nivel: var(--limpieza); }
-.logs__resumen { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid; grid-template-columns: 64px 54px 90px 1fr; gap: 8px; align-items: start; padding: 6px 8px; }
+.logs__resumen { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid; grid-template-columns: 64px 100px 90px 1fr; gap: 8px; align-items: start; padding: 6px 8px; }
+.logs__leyenda { margin-top: -4px; }
 .logs__resumen:hover { background: rgba(0, 0, 0, 0.04); }
 .logs__resumen:focus-visible { outline: 2px solid var(--laton); outline-offset: -2px; }
 .logs__detalle { padding: 4px 12px 10px; border-top: 1px dashed var(--linea); }

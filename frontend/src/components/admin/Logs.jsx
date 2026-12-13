@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { api } from '../../api';
 import Info from '../Info';
 
-const NIVELES = ['error', 'warn', 'info', 'http', 'debug'];
-const ETIQUETAS_NIVEL = { error: 'Error', warn: 'Advertencia', info: 'Información', http: 'Petición HTTP', debug: 'Depuración' };
+const NIVELES = ['error', 'warn', 'info', 'http', 'verbose', 'debug'];
+const ETIQUETAS_NIVEL = { error: 'Error', warn: 'Advertencia', info: 'Información', http: 'Petición HTTP', verbose: 'Detallado', debug: 'Depuración' };
 const BASICOS = ['timestamp', 'level', 'message', 'modulo'];
 
 const hora = (t) => new Date(t).toLocaleTimeString('es-EC', { hour12: false });
@@ -131,6 +131,7 @@ export default function Logs() {
 
       <section className="bloque">
         <h2 className="bloque__titulo">Entradas <span className="bloque__cuenta">{datos.total}</span></h2>
+        <p className="admin-ayuda logs__leyenda">Las advertencias registran solicitudes rechazadas (4xx); los errores registran fallos internos (5xx).</p>
         <div className="filtros__fila filtros-tabla">
           <label className="selector"><span>Nivel</span>
             <select value={nivel} onChange={(e) => setNivel(e.target.value)}>
@@ -162,7 +163,7 @@ export default function Logs() {
               <li key={clave} className={`logs__fila logs__fila--${e.level}`}>
                 <button type="button" className="logs__resumen" aria-expanded={abiertaAqui} onClick={() => setAbierta(abiertaAqui ? null : clave)}>
                   <time>{hora(e.timestamp)}</time>
-                  <span className={`nivel nivel--${e.level}`}>{e.level}</span>
+                  <span className={`nivel nivel--${e.level}`}>{ETIQUETAS_NIVEL[e.level] || e.level}</span>
                   <span className="logs__modulo">{e.modulo}</span>
                   <span className="logs__mensaje">{e.message}</span>
                 </button>
