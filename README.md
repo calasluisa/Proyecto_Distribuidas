@@ -97,7 +97,8 @@ Para Google, configura `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`. En Google Cl
 | ana@hotelsync.com | Recep123* | recepcionista |
 | carla@hotelsync.com | Recep123* | recepcionista |
 
-No hay registro público por formulario: el administrador puede crear cuentas de empleados en Administración > Empleados.
+No hay registro público por formulario: el administrador gestiona las cuentas con rol administrador, recepcionista o cliente en
+Administración > Usuarios.
 También se puede iniciar sesión con Google; el primer acceso con un correo verificado crea una cuenta de cliente. Después de
 cada inicio de sesión Google que no tenga contraseña local configurada, aparece un formulario obligatorio antes de navegar:
 la persona elige su propia contraseña de exactamente 8 caracteres, con mayúscula, minúscula, número y símbolo. No se asigna
@@ -139,8 +140,8 @@ Todas las rutas (menos las rutas públicas de salud, autenticación e inicio OAu
 | `PATCH /api/reservas/:id/cancelar` | cliente (propia), admin, recepcionista | `{ motivo? }` |
 | `GET /api/clientes?q=`, `GET /api/clientes/:id` | admin, recepcionista | búsqueda y detalle de clientes |
 | `POST /api/clientes`, `PUT /api/clientes/:id` | admin, recepcionista | alta y edición (la cédula no se cambia) |
-| `GET/POST /api/empleados`, `GET/PUT /api/empleados/:id` | admin | listar, crear, editar, activar o desactivar (`{ activo }`) |
-| `DELETE /api/empleados/:id` | admin | elimina la cuenta (no la propia ni el último admin) |
+| `GET/POST /api/usuarios`, `GET/PUT /api/usuarios/:id` | admin | listar, crear, editar, activar o desactivar (`{ activo }`) |
+| `DELETE /api/usuarios/:id` | admin | elimina una cuenta (no la propia ni el último admin) |
 | `GET /api/admin/estadisticas` | admin | contadores, ocupación e ingresos |
 | `GET /api/admin/auditoria?entidad=&entidadId=&accion=&usuarioId=&desde=&hasta=` | admin | registro de auditoría |
 | `GET /api/admin/auditoria/acciones` | admin | acciones registradas (para el filtro) |
@@ -156,7 +157,7 @@ Todas las rutas (menos las rutas públicas de salud, autenticación e inicio OAu
   exactamente 8 caracteres, con mayúscula, minúscula, número y símbolo. Configurarlas desde una sesión Google verificada
   evita depender de una clave inicial predecible.
 - **JWT** firmado con `JWT_SECRET`, con id, nombre y rol; expira en 8 h (un turno).
-- En cada petición se comprueba que el empleado **siga activo**: si el admin lo desactiva, su token deja de servir al instante
+- En cada petición se comprueba que la cuenta **siga activa**: si el admin la desactiva, su token deja de servir al instante
   y sus conexiones en tiempo real se cierran.
 - **Roles** con el middleware `permitirRoles(...)`. El frontend oculta controles operativos a clientes, pero la protección real
   está en el servidor; reservas y eventos se filtran por el correo autenticado.
@@ -192,7 +193,7 @@ no haya doble reserva la da la base de datos.
 
 **Ver la espera en vivo:** pon `DEMORA_TX_MS=5000` en `.env`, reinicia, abre la petición *Crear reserva* de Postman en dos
 pestañas y pulsa *Send* en ambas en menos de 5 s: la primera responde 201 y la segunda queda esperando el bloqueo y luego recibe
-409. (Desde el navegador no se ve, porque el apartado de 60 s ya impide que otro empleado abra el formulario.) Vuelve a dejarlo
+409. (Desde el navegador no se ve, porque el apartado de 60 s ya impide que otro usuario abra el formulario.) Vuelve a dejarlo
 en 0 al terminar.
 
 ## 8. Manejo de errores
@@ -236,7 +237,7 @@ en 0 al terminar.
     se registra el error "El servidor anterior terminó de forma inesperada" con la hora de su última señal.
   - Nota: un 500 es la respuesta a una petición que falló con el servidor encendido; con el servidor apagado nadie responde
     y el panel muestra "Reconectando…".
-- **Auditoría** (tabla `auditoria`): reservas creadas o canceladas, cambios de estado, altas y cambios de empleados y clientes,
+- **Auditoría** (tabla `auditoria`): reservas creadas o canceladas, cambios de estado, altas y cambios de usuarios y clientes,
   logins, intentos fallidos, liberación de bloqueos y reseteos, con usuario, IP y detalle en JSON. Se guarda **en la misma
   transacción** que la operación. Se consulta en *Administración > Auditoría* (con filtro por entidad, acción y fechas) o en `GET /api/admin/auditoria`.
 
@@ -245,7 +246,7 @@ en 0 al terminar.
 - **Concurrencia y seguridad:** con el backend en marcha, `cd backend && npm run probar`. Comprueba 401/403, formato de
   errores, **6 reservas simultáneas de la misma habitación (solo 1 se acepta)**, atomicidad con varias habitaciones, reglas de
   fechas, apartado temporal, tiempo real, WebSocket sin token, cancelación, auditoría, permisos de logs, la pantalla pública
-  (sin datos privados y actualizada en vivo) y el borrado de empleados. Al final cancela las
+  (sin datos privados y actualizada en vivo) y el borrado de usuarios. Al final cancela las
   reservas de prueba.
 - **Privacidad de clientes:** `cd backend && npm run probar:privacidad`. Comprueba que los clientes solo reciban sus reservas,
   que no vean actividad interna ni detalles de otros huéspedes y que el listado se filtre por correo.
@@ -259,7 +260,7 @@ en 0 al terminar.
 ## 11. Guion de demostración
 
 1. **Login y roles.** Abre dos ventanas: Ana (recepcionista) y el administrador. Ana no ve la pestaña *Administración*; en
-   Postman, `GET /api/empleados` con el token de Ana devuelve 403.
+   Postman, `GET /api/usuarios` con el token de Ana devuelve 403.
 2. **Tiempo real.** Ana abre la 301 y pulsa *Reservar esta habitación*: en la otra ventana la llave aparece rayada con
    "Reservando: Ana". Ana llena los datos (si la cédula ya existe, se completan solos), revisa la factura y confirma: aparece el
    recibo y la reserva llega a todos los paneles y a la actividad en vivo.

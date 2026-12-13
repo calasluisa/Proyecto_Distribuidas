@@ -1,8 +1,8 @@
 const express = require('express');
-const c = require('../controllers/empleadoController');
+const c = require('../controllers/usuarioController');
 const { verificarToken, permitirRoles } = require('../middleware/auth');
 
-//gestion de empleados: solo administrador
+//gestion de usuarios: solo administrador
 const router = express.Router();
 router.use(verificarToken, permitirRoles('admin'));
 

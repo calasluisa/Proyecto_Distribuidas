@@ -62,7 +62,7 @@ function suscribir(fn) {
     suscriptores.push(fn);
 }
 
-//desconectar a un empleado
+//desconectar a un usuario
 function desconectarUsuario(usuarioId) {
     if (io) io.in(`usuario:${usuarioId}`).disconnectSockets(true);
 }

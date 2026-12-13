@@ -7,14 +7,14 @@ const HttpError = require('../utils/HttpError');
 const { Validador, texto, esCorreo, idDeRuta } = require('../utils/validar');
 const { esContrasenaValida, MENSAJE_CONTRASENA } = require('../utils/validarContrasena');
 
-const ROLES = ['admin', 'recepcionista'];
+const ROLES = ['admin', 'recepcionista', 'cliente'];
 const COSTO_BCRYPT = 10;
 
 const listar = () => Usuario.listar();
 
 async function obtener(idTexto) {
-    const u = await Usuario.porId(idDeRuta(idTexto, 'id del empleado'));
-    if (!u) throw HttpError.notFound('El empleado no existe');
+    const u = await Usuario.porId(idDeRuta(idTexto, 'id del usuario'));
+    if (!u) throw HttpError.notFound('El usuario no existe');
     return u;
 }
 
@@ -26,7 +26,7 @@ async function crear(datos, ctx) {
     if (!esCorreo(nuevo.correo) || nuevo.correo.length > 100) v.error('correo', 'Ingrese un correo válido de hasta 100 caracteres');
     if (!ROLES.includes(nuevo.rol)) v.error('rol', `El rol debe ser: ${ROLES.join(' o ')}`);
     if (!esContrasenaValida(d.contrasena)) v.error('contrasena', MENSAJE_CONTRASENA);
-    v.verificar('Revise los datos del empleado');
+    v.verificar('Revise los datos del usuario');
 
     const passwordHash = await bcrypt.hash(d.contrasena, COSTO_BCRYPT);
     const id = await transaccion(async (conn) => {
@@ -34,7 +34,7 @@ async function crear(datos, ctx) {
         const nuevoId = await Usuario.crear(conn, { ...nuevo, passwordHash });
         await auditoria.registrar(conn, ctx, {
             accion: 'crear', entidad: 'usuario', entidadId: nuevoId,
-            descripcion: `Se registró al empleado ${nuevo.nombre} (${nuevo.rol})`, detalle: { correo: nuevo.correo, rol: nuevo.rol },
+            descripcion: `Se registró al usuario ${nuevo.nombre} (${nuevo.rol})`, detalle: { correo: nuevo.correo, rol: nuevo.rol },
         });
         return nuevoId;
     });
@@ -43,7 +43,7 @@ async function crear(datos, ctx) {
 
 //actualiza campos enviados
 async function actualizar(idTexto, datos, ctx) {
-    const id = idDeRuta(idTexto, 'id del empleado');
+    const id = idDeRuta(idTexto, 'id del usuario');
     const d = datos || {};
     const cambios = {};
     const v = new Validador();
@@ -69,17 +69,17 @@ async function actualizar(idTexto, datos, ctx) {
     if (Object.keys(cambios).length === 0 && d.contrasena === undefined) {
         v.error('body', 'Envíe al menos un campo: nombre, correo, rol, activo o contrasena');
     }
-    v.verificar('Revise los datos del empleado');
+    v.verificar('Revise los datos del usuario');
 
     //proteger al propio admin
-    if (id === ctx.usuario.id && (cambios.rol === 'recepcionista' || cambios.activo === 0)) {
+    if (id === ctx.usuario.id && ((cambios.rol !== undefined && cambios.rol !== 'admin') || cambios.activo === 0)) {
         throw HttpError.conflict('No puede quitarse el rol de administrador ni desactivar su propia cuenta');
     }
     if (d.contrasena !== undefined) cambios.passwordHash = await bcrypt.hash(d.contrasena, COSTO_BCRYPT);
 
     await transaccion(async (conn) => {
         const actual = await Usuario.porId(id, conn);
-        if (!actual) throw HttpError.notFound('El empleado no existe');
+        if (!actual) throw HttpError.notFound('El usuario no existe');
         if (cambios.correo && cambios.correo !== actual.correo && await Usuario.porCorreoConHash(cambios.correo, conn)) {
             throw HttpError.conflict('El correo ya está registrado');
         }
@@ -89,7 +89,7 @@ async function actualizar(idTexto, datos, ctx) {
         }
         const { passwordHash, ...visibles } = cambios;
         await auditoria.registrar(conn, ctx, {
-            accion: 'editar', entidad: 'usuario', entidadId: id, descripcion: `Se editó al empleado ${actual.nombre}`,
+            accion: 'editar', entidad: 'usuario', entidadId: id, descripcion: `Se editó al usuario ${actual.nombre}`,
             detalle: { cambios: visibles, cambioContrasena: !!passwordHash },
         });
     });
@@ -100,12 +100,12 @@ async function actualizar(idTexto, datos, ctx) {
 
 //borrado definitivo
 async function eliminar(idTexto, ctx) {
-    const id = idDeRuta(idTexto, 'id del empleado');
+    const id = idDeRuta(idTexto, 'id del usuario');
     if (id === ctx.usuario.id) throw HttpError.conflict('No puede eliminar su propia cuenta');
 
     const eliminado = await transaccion(async (conn) => {
         const actual = await Usuario.porId(id, conn);
-        if (!actual) throw HttpError.notFound('El empleado no existe');
+        if (!actual) throw HttpError.notFound('El usuario no existe');
         //sus reservas quedan sin usuario
         await Usuario.eliminar(conn, id);
         if (actual.rol === 'admin' && await Usuario.contarAdminsActivos(conn) === 0) {
@@ -113,7 +113,7 @@ async function eliminar(idTexto, ctx) {
         }
         await auditoria.registrar(conn, ctx, {
             accion: 'eliminar', entidad: 'usuario', entidadId: id,
-            descripcion: `Se eliminó al empleado ${actual.nombre} (${actual.rol})`, detalle: { correo: actual.correo, rol: actual.rol },
+            descripcion: `Se eliminó al usuario ${actual.nombre} (${actual.rol})`, detalle: { correo: actual.correo, rol: actual.rol },
         });
         return actual;
     });

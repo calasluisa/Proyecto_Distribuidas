@@ -56,7 +56,7 @@ async function crear(datos, ctx) {
         : datos;
     const { habitacionIds, cliente, fechaEntrada, fechaSalida } = validar(entrada);
 
-    //apartada por otro empleado
+    //apartada por otro usuario
     for (const id of habitacionIds) {
         const b = lockService.obtener(id);
         if (b && b.usuarioId !== usuario.id) {

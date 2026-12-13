@@ -5,8 +5,8 @@ import Info from '../Info';
 
 const NUEVO = { nombre: '', correo: '', contrasena: '', rol: 'recepcionista' };
 
-//gestion de empleados
-export default function Empleados({ avisar, usuario }) {
+//gestion de usuarios
+export default function Usuarios({ avisar, usuario }) {
   const [lista, setLista] = useState([]);
   const [form, setForm] = useState(NUEVO);
   const [editando, setEditando] = useState(null);
@@ -14,16 +14,16 @@ export default function Empleados({ avisar, usuario }) {
   const [recarga, setRecarga] = useState(0);
 
   useEffect(() => {
-    api('/empleados').then((r) => { if (r.ok) setLista(r.datos); else setError({ error: r.error }); });
+    api('/usuarios').then((r) => { if (r.ok) setLista(r.datos); else setError({ error: r.error }); });
   }, [recarga]);
 
   const campo = (nombre) => (e) => setForm({ ...form, [nombre]: e.target.value });
   const recargar = () => setRecarga((n) => n + 1);
 
-  function empezarEdicion(emp) {
+  function empezarEdicion(usuario) {
     setError(null);
-    setEditando(emp);
-    setForm({ nombre: emp.nombre, correo: emp.correo, contrasena: '', rol: emp.rol });
+    setEditando(usuario);
+    setForm({ nombre: usuario.nombre, correo: usuario.correo, contrasena: '', rol: usuario.rol });
   }
 
   function cancelarEdicion() {
@@ -44,28 +44,28 @@ export default function Empleados({ avisar, usuario }) {
       //contraseña vacia no cambia
       const cambios = { nombre: form.nombre, correo: form.correo, rol: form.rol };
       if (form.contrasena) cambios.contrasena = form.contrasena;
-      r = await api(`/empleados/${editando.id}`, { metodo: 'PUT', cuerpo: cambios });
+      r = await api(`/usuarios/${editando.id}`, { metodo: 'PUT', cuerpo: cambios });
     } else {
-      r = await api('/empleados', { metodo: 'POST', cuerpo: form });
+      r = await api('/usuarios', { metodo: 'POST', cuerpo: form });
     }
     if (!r.ok) return setError(r);
-    avisar(editando ? `Datos de ${r.nombre} actualizados.` : `Empleado ${r.nombre} registrado.`);
+    avisar(editando ? `Datos de ${r.nombre} actualizados.` : `Usuario ${r.nombre} registrado.`);
     cancelarEdicion();
     recargar();
   }
 
-  async function cambiarActivo(emp) {
-    const r = await api(`/empleados/${emp.id}`, { metodo: 'PUT', cuerpo: { activo: !emp.activo } });
-    avisar(r.ok ? `${emp.nombre} ${emp.activo ? 'desactivado' : 'activado'}.` : r.error, r.ok ? 'ok' : 'error');
+  async function cambiarActivo(usuario) {
+    const r = await api(`/usuarios/${usuario.id}`, { metodo: 'PUT', cuerpo: { activo: !usuario.activo } });
+    avisar(r.ok ? `${usuario.nombre} ${usuario.activo ? 'desactivado' : 'activado'}.` : r.error, r.ok ? 'ok' : 'error');
     if (r.ok) recargar();
   }
 
-  async function eliminar(emp) {
-    if (!window.confirm(`¿Eliminar definitivamente a ${emp.nombre}?\n\nSus reservas se conservan, pero ya no podrá iniciar sesión. Esta acción no se puede deshacer.`)) return;
-    const r = await api(`/empleados/${emp.id}`, { metodo: 'DELETE' });
+  async function eliminar(usuario) {
+    if (!window.confirm(`¿Eliminar definitivamente a ${usuario.nombre}?\n\nSus reservas se conservan, pero ya no podrá iniciar sesión. Esta acción no se puede deshacer.`)) return;
+    const r = await api(`/usuarios/${usuario.id}`, { metodo: 'DELETE' });
     avisar(r.ok ? r.message : r.error, r.ok ? 'ok' : 'error');
     if (r.ok) {
-      if (editando && editando.id === emp.id) cancelarEdicion();
+      if (editando && editando.id === usuario.id) cancelarEdicion();
       recargar();
     }
   }
@@ -74,30 +74,30 @@ export default function Empleados({ avisar, usuario }) {
     <div className="admin-grid">
       <section className="bloque">
         <h2 className="bloque__titulo">
-          Empleados <span className="bloque__cuenta">{lista.length}</span>
+          Usuarios <span className="bloque__cuenta">{lista.length}</span>
           <Info texto="Desactivar bloquea el acceso y se puede revertir. Eliminar borra la cuenta para siempre; sus reservas quedan registradas con su nombre." />
         </h2>
         <div className="tabla-envoltura">
           <table className="tabla">
             <thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Estado</th><th>Desde</th><th /></tr></thead>
             <tbody>
-              {lista.map((emp) => {
-                const soyYo = emp.id === usuario.id;
+              {lista.map((cuenta) => {
+                const soyYo = cuenta.id === usuario.id;
                 return (
-                  <tr key={emp.id} className={emp.activo ? '' : 'tabla__inactivo'}>
-                    <td>{emp.nombre}{soyYo && <em> (tú)</em>}</td>
-                    <td>{emp.correo}</td>
-                    <td>{ROLES[emp.rol]}</td>
-                    <td><span className={`insignia ${emp.activo ? 'insignia--en_curso' : 'insignia--cancelada'}`}>{emp.activo ? 'Activo' : 'Inactivo'}</span></td>
-                    <td>{fechaHora(emp.creadoEn).slice(0, 10)}</td>
+                  <tr key={cuenta.id} className={cuenta.activo ? '' : 'tabla__inactivo'}>
+                    <td>{cuenta.nombre}{soyYo && <em> (tú)</em>}</td>
+                    <td>{cuenta.correo}</td>
+                    <td>{ROLES[cuenta.rol]}</td>
+                    <td><span className={`insignia ${cuenta.activo ? 'insignia--en_curso' : 'insignia--cancelada'}`}>{cuenta.activo ? 'Activo' : 'Inactivo'}</span></td>
+                    <td>{fechaHora(cuenta.creadoEn).slice(0, 10)}</td>
                     <td className="tabla__acciones">
-                      <button type="button" className="boton boton--texto" onClick={() => empezarEdicion(emp)}>Editar</button>
+                      <button type="button" className="boton boton--texto" onClick={() => empezarEdicion(cuenta)}>Editar</button>
                       {!soyYo && (
                         <>
-                          <button type="button" className="boton boton--texto" onClick={() => cambiarActivo(emp)}>
-                            {emp.activo ? 'Desactivar' : 'Activar'}
+                          <button type="button" className="boton boton--texto" onClick={() => cambiarActivo(cuenta)}>
+                            {cuenta.activo ? 'Desactivar' : 'Activar'}
                           </button>
-                          <button type="button" className="boton boton--texto boton--peligro" onClick={() => eliminar(emp)}>Eliminar</button>
+                          <button type="button" className="boton boton--texto boton--peligro" onClick={() => eliminar(cuenta)}>Eliminar</button>
                         </>
                       )}
                     </td>
@@ -110,7 +110,7 @@ export default function Empleados({ avisar, usuario }) {
       </section>
 
       <section className="bloque">
-        <h2 className="bloque__titulo">{editando ? `Editar a ${editando.nombre}` : 'Nuevo empleado'}</h2>
+        <h2 className="bloque__titulo">{editando ? `Editar a ${editando.nombre}` : 'Nuevo usuario'}</h2>
         <form className="formulario formulario--simple" onSubmit={guardar}>
           <label className="campo"><span>Nombre</span><input value={form.nombre} onChange={campo('nombre')} minLength={3} maxLength={100} required /></label>
           <label className="campo"><span>Correo</span><input type="email" value={form.correo} onChange={campo('correo')} maxLength={100} required /></label>

@@ -24,7 +24,7 @@ function listar() {
 function bloquear(habitacionId, { usuarioId, usuario, socketId }) {
     const actual = bloqueos.get(habitacionId);
     if (actual && actual.usuarioId !== usuarioId) {
-        return { ok: false, bloqueo: publico(actual) };       //ya lo tiene otro empleado
+        return { ok: false, bloqueo: publico(actual) }; //ya lo tiene otro usuario
     }
     if (actual) clearTimeout(actual.timer);
     const nuevo = { habitacionId, usuarioId, usuario, socketId, expiraEn: Date.now() + DURACION_MS };

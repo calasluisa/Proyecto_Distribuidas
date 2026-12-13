@@ -85,10 +85,10 @@ async function main() {
         login('ana@hotelsync.com', CLAVE_RECEP), login('carla@hotelsync.com', CLAVE_RECEP), login('admin@hotelsync.com', CLAVE_ADMIN),
     ]);
     comprobar('login correcto de 2 recepcionistas y 1 admin', !!(tAna && tCarla && tAdmin));
-    const prohibido = await api(tAna, 'GET', '/empleados');
-    comprobar('recepcionista en /api/empleados: 403', prohibido.status === 403, prohibido.status);
-    const permitido = await api(tAdmin, 'GET', '/empleados');
-    comprobar('admin en /api/empleados: 200', permitido.status === 200, permitido.status);
+    const prohibido = await api(tAna, 'GET', '/usuarios');
+    comprobar('recepcionista en /api/usuarios: 403', prohibido.status === 403, prohibido.status);
+    const permitido = await api(tAdmin, 'GET', '/usuarios');
+    comprobar('admin en /api/usuarios: 200', permitido.status === 200, permitido.status);
 
     console.log('\n2. Formato de errores y validaciones');
     const mala = await api(tAna, 'POST', '/reservas', { habitacionIds: [1], cliente: { cedula: '123' }, fechaEntrada: 'ayer' });
@@ -193,18 +193,19 @@ async function main() {
         `${antes} -> ${nuevo && nuevo.disponibles}`);
     await api(tAna, 'PATCH', `/habitaciones/${libre303.id}/estado`, { accion: libre303.estado === 'disponible' ? 'mantenimiento-off' : 'mantenimiento-on' });
 
-    console.log('\n11. Eliminar empleados');
+    console.log('\n11. Eliminar usuarios');
     const correoTmp = `temporal${Date.now()}@hotelsync.com`;
-    const tmp = await api(tAdmin, 'POST', '/empleados', { nombre: 'Empleado Temporal', correo: correoTmp, contrasena: 'Tempo!26', rol: 'recepcionista' });
+    const tmp = await api(tAdmin, 'POST', '/usuarios', { nombre: 'Usuario Temporal', correo: correoTmp, contrasena: 'Tempo!26', rol: 'cliente' });
+    comprobar('el admin puede crear usuarios con rol cliente', tmp.status === 201 && tmp.body.rol === 'cliente', tmp.body.message);
     const tTmp = await login(correoTmp, 'Tempo!26');
-    const recBorra = await api(tAna, 'DELETE', `/empleados/${tmp.body.id}`);
-    comprobar('un recepcionista no puede eliminar empleados (403)', recBorra.status === 403, recBorra.status);
-    const borrado = await api(tAdmin, 'DELETE', `/empleados/${tmp.body.id}`);
-    comprobar('el admin elimina al empleado', borrado.status === 200, borrado.body.message);
+    const recBorra = await api(tAna, 'DELETE', `/usuarios/${tmp.body.id}`);
+    comprobar('un recepcionista no puede eliminar usuarios (403)', recBorra.status === 403, recBorra.status);
+    const borrado = await api(tAdmin, 'DELETE', `/usuarios/${tmp.body.id}`);
+    comprobar('el admin elimina al usuario', borrado.status === 200, borrado.body.message);
     const tokenViejo = await api(tTmp, 'GET', '/auth/perfil');
-    comprobar('el token del empleado eliminado deja de servir (401)', tokenViejo.status === 401, tokenViejo.status);
+    comprobar('el token del usuario eliminado deja de servir (401)', tokenViejo.status === 401, tokenViejo.status);
     const perfilAdmin = await api(tAdmin, 'GET', '/auth/perfil');
-    const autoBorrado = await api(tAdmin, 'DELETE', `/empleados/${perfilAdmin.body.id}`);
+    const autoBorrado = await api(tAdmin, 'DELETE', `/usuarios/${perfilAdmin.body.id}`);
     comprobar('el admin no puede eliminarse a sí mismo (409)', autoBorrado.status === 409, autoBorrado.status);
 
     //cancelar reservas de prueba

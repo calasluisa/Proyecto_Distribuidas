@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import Resumen from './Resumen';
-import Empleados from './Empleados';
+import Usuarios from './Usuarios';
 import Auditoria from './Auditoria';
 import Logs from './Logs';
 
 const PESTANAS = [
   { id: 'resumen', texto: 'Resumen' },
-  { id: 'empleados', texto: 'Empleados' },
+  { id: 'usuarios', texto: 'Usuarios' },
   { id: 'auditoria', texto: 'Auditoría' },
   { id: 'logs', texto: 'Logs' },
 ];
@@ -24,7 +24,7 @@ export default function AdminPanel({ estado, avisar, usuario }) {
         ))}
       </div>
       {pestana === 'resumen' && <Resumen version={estado.version} avisar={avisar} />}
-      {pestana === 'empleados' && <Empleados avisar={avisar} usuario={usuario} />}
+      {pestana === 'usuarios' && <Usuarios avisar={avisar} usuario={usuario} />}
       {pestana === 'auditoria' && <Auditoria />}
       {pestana === 'logs' && <Logs />}
     </section>

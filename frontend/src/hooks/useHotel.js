@@ -49,7 +49,7 @@ function reducer(estado, accion) {
 //estado en tiempo real
 export function useHotel(sesion, alSesionInvalida) {
   const [estado, dispatch] = useReducer(reducer, inicial);
-  const [destacadas, setDestacadas] = useState({});   //habitaciones que cambio otro empleado
+  const [destacadas, setDestacadas] = useState({}); //habitaciones que cambio otro usuario
   const socketRef = useRef(null);
   const usuarioId = sesion ? sesion.usuario.id : null;
 

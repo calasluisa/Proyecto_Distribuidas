@@ -22,7 +22,7 @@
       "value": ""
     },
     {
-      "key": "empleadoId",
+      "key": "usuarioId",
       "value": ""
     },
     {
@@ -1107,10 +1107,10 @@
       ]
     },
     {
-      "name": "5. Empleados (admin)",
+      "name": "5. Usuarios (admin)",
       "item": [
         {
-          "name": "Listar empleados",
+          "name": "Listar usuarios",
           "request": {
             "method": "GET",
             "header": [
@@ -1124,19 +1124,19 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/empleados",
+              "raw": "{{baseUrl}}/usuarios",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "empleados"
+                "usuarios"
               ]
             },
             "description": ""
           }
         },
         {
-          "name": "Listar empleados como recepcionista (403)",
+          "name": "Listar usuarios como recepcionista (403)",
           "event": [
             {
               "listen": "test",
@@ -1161,19 +1161,19 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/empleados",
+              "raw": "{{baseUrl}}/usuarios",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "empleados"
+                "usuarios"
               ]
             },
             "description": ""
           }
         },
         {
-          "name": "Crear empleado",
+          "name": "Crear usuario",
           "event": [
             {
               "listen": "test",
@@ -1181,7 +1181,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('responde 201', () => pm.response.to.have.status(201));",
-                  "pm.collectionVariables.set('empleadoId', pm.response.json().id);"
+                  "pm.collectionVariables.set('usuarioId', pm.response.json().id);"
                 ]
               }
             }
@@ -1199,12 +1199,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/empleados",
+              "raw": "{{baseUrl}}/usuarios",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "empleados"
+                "usuarios"
               ]
             },
             "description": "",
@@ -1220,7 +1220,7 @@
           }
         },
         {
-          "name": "Editar empleado",
+          "name": "Editar usuario",
           "event": [
             {
               "listen": "test",
@@ -1245,13 +1245,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/empleados/{{empleadoId}}",
+              "raw": "{{baseUrl}}/usuarios/{{usuarioId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "empleados",
-                "{{empleadoId}}"
+                "usuarios",
+                "{{usuarioId}}"
               ]
             },
             "description": "",
@@ -1267,7 +1267,7 @@
           }
         },
         {
-          "name": "Desactivar empleado",
+          "name": "Desactivar usuario",
           "event": [
             {
               "listen": "test",
@@ -1292,13 +1292,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/empleados/{{empleadoId}}",
+              "raw": "{{baseUrl}}/usuarios/{{usuarioId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "empleados",
-                "{{empleadoId}}"
+                "usuarios",
+                "{{usuarioId}}"
               ]
             },
             "description": "Reversible. Su token deja de funcionar al instante.",
@@ -1314,7 +1314,7 @@
           }
         },
         {
-          "name": "Activar empleado",
+          "name": "Activar usuario",
           "event": [
             {
               "listen": "test",
@@ -1339,13 +1339,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/empleados/{{empleadoId}}",
+              "raw": "{{baseUrl}}/usuarios/{{usuarioId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "empleados",
-                "{{empleadoId}}"
+                "usuarios",
+                "{{usuarioId}}"
               ]
             },
             "description": "",
@@ -1361,7 +1361,7 @@
           }
         },
         {
-          "name": "Eliminar empleado como recepcionista (403)",
+          "name": "Eliminar usuario como recepcionista (403)",
           "event": [
             {
               "listen": "test",
@@ -1386,20 +1386,20 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/empleados/{{empleadoId}}",
+              "raw": "{{baseUrl}}/usuarios/{{usuarioId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "empleados",
-                "{{empleadoId}}"
+                "usuarios",
+                "{{usuarioId}}"
               ]
             },
             "description": ""
           }
         },
         {
-          "name": "Eliminar empleado",
+          "name": "Eliminar usuario",
           "event": [
             {
               "listen": "test",
@@ -1424,13 +1424,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/empleados/{{empleadoId}}",
+              "raw": "{{baseUrl}}/usuarios/{{usuarioId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "empleados",
-                "{{empleadoId}}"
+                "usuarios",
+                "{{usuarioId}}"
               ]
             },
             "description": "Definitivo. Sus reservas se conservan con su nombre."
