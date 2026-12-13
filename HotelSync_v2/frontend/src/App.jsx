@@ -1,0 +1,128 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useHotel } from './hooks/useHotel';
+import { leerSesion, guardarSesion, EVENTO_SESION_EXPIRADA } from './api';
+import Inicio from './components/Inicio';
+import Login from './components/Login';
+import Header from './components/Header';
+import Filtros from './components/Filtros';
+import PanelHabitaciones from './components/PanelHabitaciones';
+import ListaReservas from './components/ListaReservas';
+import Bitacora from './components/Bitacora';
+import ModalHabitacion from './components/ModalHabitacion';
+import AdminPanel from './components/admin/AdminPanel';
+
+const FILTROS_INICIALES = { piso: 'todos', tipo: 'todos', estado: 'todos' };
+
+export default function App() {
+  const [sesion, setSesion] = useState(leerSesion);
+  const [pantalla, setPantalla] = useState('inicio');
+  const [avisoLogin, setAvisoLogin] = useState('');
+
+  //con motivo va al login
+  const cerrarSesion = useCallback((motivo = '') => {
+    guardarSesion(null);
+    setSesion(null);
+    setAvisoLogin(motivo);
+    setPantalla(motivo ? 'login' : 'inicio');
+  }, []);
+
+  //401 vuelve al login
+  useEffect(() => {
+    const alExpirar = () => cerrarSesion('Tu sesión expiró o fue desactivada. Inicia sesión de nuevo.');
+    window.addEventListener(EVENTO_SESION_EXPIRADA, alExpirar);
+    return () => window.removeEventListener(EVENTO_SESION_EXPIRADA, alExpirar);
+  }, [cerrarSesion]);
+
+  function iniciarSesion(datos) {
+    guardarSesion(datos);
+    setAvisoLogin('');
+    setSesion(datos);
+  }
+
+  if (!sesion) {
+    if (pantalla === 'inicio') return <Inicio alEntrar={() => setPantalla('login')} />;
+    return <Login alEntrar={iniciarSesion} aviso={avisoLogin} volver={() => { setAvisoLogin(''); setPantalla('inicio'); }} />;
+  }
+  return <Panel sesion={sesion} cerrarSesion={cerrarSesion} />;
+}
+
+function Panel({ sesion, cerrarSesion }) {
+  const { estado, destacadas, acciones, miSocketId } = useHotel(sesion, cerrarSesion);
+  const [vista, setVista] = useState(sesion.usuario.rol === 'admin' ? 'admin' : 'panel');
+  const [filtros, setFiltros] = useState(FILTROS_INICIALES);
+  const [abierta, setAbierta] = useState(null);   //habitacion abierta
+  const [aviso, setAviso] = useState(null);
+  const esAdmin = sesion.usuario.rol === 'admin';
+
+  useEffect(() => {
+    if (!aviso) return undefined;
+    const t = setTimeout(() => setAviso(null), 4000);
+    return () => clearTimeout(t);
+  }, [aviso]);
+
+  const conteos = useMemo(() => {
+    const c = {};
+    estado.habitaciones.forEach((h) => { c[h.estado] = (c[h.estado] || 0) + 1; });
+    return c;
+  }, [estado.habitaciones]);
+
+  const visibles = useMemo(() => estado.habitaciones.filter((h) =>
+    (filtros.piso === 'todos' || h.piso === filtros.piso) &&
+    (filtros.tipo === 'todos' || h.tipoId === filtros.tipo) &&
+    (filtros.estado === 'todos' || h.estado === filtros.estado)
+  ), [estado.habitaciones, filtros]);
+
+  const avisar = (texto, tipo = 'ok') => setAviso({ texto, tipo });
+
+  const cabecera = (
+    <Header usuario={sesion.usuario} conectado={estado.conectado} hoy={estado.hoy}
+      vista={vista} setVista={setVista} esAdmin={esAdmin} salir={() => cerrarSesion()} />
+  );
+
+  if (!estado.cargado) {
+    return <div className="app">{cabecera}<p className="cargando">Cargando habitaciones…</p></div>;
+  }
+
+  const habitacionAbierta = abierta ? estado.habitaciones.find((h) => h.id === abierta) : null;
+  const hayFiltros = filtros.piso !== 'todos' || filtros.tipo !== 'todos' || filtros.estado !== 'todos';
+
+  async function cancelarReserva(reserva) {
+    if (!window.confirm(`¿Cancelar la reserva #${reserva.id} de ${reserva.cliente}?`)) return;
+    const r = await acciones.cancelarReserva(reserva.id);
+    avisar(r.ok ? `Reserva #${reserva.id} cancelada.` : r.error, r.ok ? 'ok' : 'error');
+  }
+
+  return (
+    <div className="app">
+      {cabecera}
+
+      {vista === 'admin' && esAdmin ? (
+        <AdminPanel estado={estado} avisar={avisar} usuario={sesion.usuario} />
+      ) : (
+        <>
+          <Filtros filtros={filtros} setFiltros={setFiltros} pisos={estado.pisos} tipos={estado.tipos} conteos={conteos} />
+          <div className="contenido">
+            <main>
+              <PanelHabitaciones pisos={estado.pisos} habitaciones={visibles} bloqueos={estado.bloqueos}
+                miSocketId={miSocketId} destacadas={destacadas} onAbrir={setAbierta}
+                hayFiltros={hayFiltros} limpiarFiltros={() => setFiltros(FILTROS_INICIALES)} />
+            </main>
+            <aside className="lateral">
+              <ListaReservas reservas={estado.reservas} onCancelar={cancelarReserva}
+                onAbrir={(r) => setAbierta(r.habitaciones[0] && r.habitaciones[0].id)} />
+              <Bitacora eventos={estado.eventos} />
+            </aside>
+          </div>
+        </>
+      )}
+
+      {habitacionAbierta && vista === 'panel' && (
+        <ModalHabitacion key={habitacionAbierta.id} habitacion={habitacionAbierta} reservas={estado.reservas}
+          bloqueo={estado.bloqueos[habitacionAbierta.id]} miSocketId={miSocketId} hoy={estado.hoy}
+          acciones={acciones} avisar={avisar} onCerrar={() => setAbierta(null)} />
+      )}
+
+      {aviso && <p className={`aviso aviso--${aviso.tipo}`} role="status">{aviso.texto}</p>}
+    </div>
+  );
+}
