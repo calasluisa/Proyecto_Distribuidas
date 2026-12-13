@@ -1,11 +1,12 @@
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
-const { pool } = require('../config/db');
+const { pool, transaccion } = require('../config/db');
 const Usuario = require('../models/Usuario');
 const auditoria = require('./auditoriaService');
 const HttpError = require('../utils/HttpError');
 const { Validador, texto } = require('../utils/validar');
+const { esContrasenaValida, MENSAJE_CONTRASENA } = require('../utils/validarContrasena');
 const logger = require('../logger').modulo('auth');
 
 const ticketsGoogle = new Map();
@@ -16,11 +17,14 @@ const secreto = () => {
     return process.env.JWT_SECRET;
 };
 
-const publico = (u) => ({ id: u.id, nombre: u.nombre, correo: u.correo, rol: u.rol });
+const publico = (u, metodoAutenticacion = 'password') => ({
+    id: u.id, nombre: u.nombre, correo: u.correo, rol: u.rol,
+    metodoAutenticacion, contrasenaConfigurada: !!u.contrasenaConfigurada,
+});
 
 //firma el token
-function firmar(usuario) {
-    return jwt.sign({ id: usuario.id, nombre: usuario.nombre, rol: usuario.rol }, secreto(), {
+function firmar(usuario, metodoAutenticacion = 'password') {
+    return jwt.sign({ id: usuario.id, nombre: usuario.nombre, rol: usuario.rol, metodoAutenticacion }, secreto(), {
         expiresIn: process.env.JWT_EXPIRA || '8h',
     });
 }
@@ -34,7 +38,8 @@ async function login(datos, ctx = {}) {
     v.verificar('Correo y contraseña son obligatorios');
 
     const usuario = await Usuario.porCorreoConHash(correo);
-    const valido = usuario && usuario.activo && await bcrypt.compare(contrasena, usuario.passwordHash);
+    const valido = usuario && usuario.activo && usuario.contrasenaConfigurada
+        && await bcrypt.compare(contrasena, usuario.passwordHash);
 
     if (!valido) {
         //mensaje generico
@@ -68,7 +73,8 @@ async function loginGoogle(perfil, ctx = {}) {
                 nombre: correo.slice(0, separador),
                 correo,
                 passwordHash,
-                rol: 'recepcionista',
+                rol: 'cliente',
+                contrasenaConfigurada: 0,
             });
             creado = true;
         } catch (err) {
@@ -96,7 +102,47 @@ async function loginGoogle(perfil, ctx = {}) {
         descripcion: `${usuario.nombre} inició sesión con Google`,
     });
 
-    return { token: firmar(usuario), usuario: publico(usuario) };
+    return { token: firmar(usuario, 'google'), usuario: publico(usuario, 'google') };
+}
+
+async function establecerContrasena(datos, ctx) {
+    const d = datos || {};
+    const usuarioSesion = ctx.usuario;
+    if (!esContrasenaValida(d.contrasenaNueva)) {
+        throw HttpError.badRequest(MENSAJE_CONTRASENA);
+    }
+
+    const actualizado = await transaccion(async (conn) => {
+        const usuario = await Usuario.porCorreoConHash(usuarioSesion.correo, conn);
+        if (!usuario || !usuario.activo) throw HttpError.unauthorized('La cuenta no existe o está desactivada.');
+
+        if (usuarioSesion.metodoAutenticacion !== 'google') {
+            if (typeof d.contrasenaActual !== 'string'
+                || !await bcrypt.compare(d.contrasenaActual, usuario.passwordHash)) {
+                throw HttpError.unauthorized('La contraseña actual no es válida.');
+            }
+            if (await bcrypt.compare(d.contrasenaNueva, usuario.passwordHash)) {
+                throw HttpError.badRequest('La nueva contraseña debe ser diferente a la actual.');
+            }
+        }
+
+        const passwordHash = await bcrypt.hash(d.contrasenaNueva, 10);
+        await Usuario.actualizar(conn, usuario.id, { passwordHash, contrasenaConfigurada: 1 });
+        await auditoria.registrar(conn, ctx, {
+            accion: 'cambiar_contrasena',
+            entidad: 'usuario',
+            entidadId: usuario.id,
+            descripcion: `${usuario.nombre} actualizó su contraseña`,
+            detalle: { metodoAutenticacion: usuarioSesion.metodoAutenticacion },
+        });
+        return { ...usuario, contrasenaConfigurada: true };
+    });
+
+    return {
+        message: 'Contraseña guardada. Ahora puedes usar tu correo para iniciar sesión sin Google.',
+        token: firmar(actualizado, 'password'),
+        usuario: publico(actualizado, 'password'),
+    };
 }
 
 function crearTicketGoogle(sesion) {
@@ -136,7 +182,13 @@ async function usuarioDeToken(token) {
     }
     const usuario = await Usuario.porId(datos.id);
     if (!usuario || !usuario.activo) throw HttpError.unauthorized('El usuario no existe o está desactivado');
-    return publico(usuario);
+    const metodoAutenticacion = datos.metodoAutenticacion === 'google'
+        || (usuario.rol === 'cliente' && !usuario.contrasenaConfigurada)
+        ? 'google'
+        : 'password';
+    return publico(usuario, metodoAutenticacion);
 }
 
-module.exports = { login, loginGoogle, crearTicketGoogle, consumirTicketGoogle, usuarioDeToken, firmar };
+module.exports = {
+    login, loginGoogle, establecerContrasena, crearTicketGoogle, consumirTicketGoogle, usuarioDeToken, firmar,
+};

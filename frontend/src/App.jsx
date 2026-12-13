@@ -10,6 +10,7 @@ import ListaReservas from './components/ListaReservas';
 import Bitacora from './components/Bitacora';
 import ModalHabitacion from './components/ModalHabitacion';
 import AdminPanel from './components/admin/AdminPanel';
+import CambioContrasena from './components/CambioContrasena';
 
 const FILTROS_INICIALES = { piso: 'todos', tipo: 'todos', estado: 'todos' };
 
@@ -72,21 +73,33 @@ export default function App() {
     setSesion(datos);
   }
 
+  function actualizarSesion(datos) {
+    guardarSesion(datos);
+    setSesion(datos);
+  }
+
   if (!sesion) {
     if (pantalla === 'inicio') return <Inicio alEntrar={() => setPantalla('login')} />;
     return <Login alEntrar={iniciarSesion} aviso={avisoLogin} oauthProcesando={oauthProcesando}
       volver={() => { setAvisoLogin(''); setPantalla('inicio'); }} />;
   }
-  return <Panel sesion={sesion} cerrarSesion={cerrarSesion} />;
+  const requiereContrasena = sesion.usuario.contrasenaConfigurada === false
+    || (sesion.usuario.rol === 'cliente' && sesion.usuario.contrasenaConfigurada !== true);
+  if (requiereContrasena) {
+    return <CambioContrasena key={sesion.usuario.id} usuario={sesion.usuario} obligatoria
+      onCompletar={actualizarSesion} />;
+  }
+  return <Panel sesion={sesion} cerrarSesion={cerrarSesion} actualizarSesion={actualizarSesion} />;
 }
 
-function Panel({ sesion, cerrarSesion }) {
+function Panel({ sesion, cerrarSesion, actualizarSesion }) {
   const { estado, destacadas, acciones, miSocketId } = useHotel(sesion, cerrarSesion);
   const [vista, setVista] = useState(sesion.usuario.rol === 'admin' ? 'admin' : 'panel');
   const [filtros, setFiltros] = useState(FILTROS_INICIALES);
   const [abierta, setAbierta] = useState(null);   //habitacion abierta
   const [aviso, setAviso] = useState(null);
   const esAdmin = sesion.usuario.rol === 'admin';
+  const esCliente = sesion.usuario.rol === 'cliente';
 
   useEffect(() => {
     if (!aviso) return undefined;
@@ -110,7 +123,8 @@ function Panel({ sesion, cerrarSesion }) {
 
   const cabecera = (
     <Header usuario={sesion.usuario} conectado={estado.conectado} hoy={estado.hoy}
-      vista={vista} setVista={setVista} esAdmin={esAdmin} salir={() => cerrarSesion()} />
+      vista={vista} setVista={setVista} esAdmin={esAdmin} salir={() => cerrarSesion()}
+      actualizarSesion={actualizarSesion} />
   );
 
   if (!estado.cargado) {
@@ -143,8 +157,10 @@ function Panel({ sesion, cerrarSesion }) {
             </main>
             <aside className="lateral">
               <ListaReservas reservas={estado.reservas} onCancelar={cancelarReserva}
+                titulo={esCliente ? 'Mis reservas' : 'Reservas vigentes'}
+                esCliente={esCliente}
                 onAbrir={(r) => setAbierta(r.habitaciones[0] && r.habitaciones[0].id)} />
-              <Bitacora eventos={estado.eventos} />
+              {!esCliente && <Bitacora eventos={estado.eventos} />}
             </aside>
           </div>
         </>
@@ -153,7 +169,8 @@ function Panel({ sesion, cerrarSesion }) {
       {habitacionAbierta && vista === 'panel' && (
         <ModalHabitacion key={habitacionAbierta.id} habitacion={habitacionAbierta} reservas={estado.reservas}
           bloqueo={estado.bloqueos[habitacionAbierta.id]} miSocketId={miSocketId} hoy={estado.hoy}
-          acciones={acciones} avisar={avisar} onCerrar={() => setAbierta(null)} />
+          acciones={acciones} avisar={avisar} onCerrar={() => setAbierta(null)}
+          esCliente={esCliente} usuario={sesion.usuario} />
       )}
 
       {aviso && <p className={`aviso aviso--${aviso.tipo}`} role="status">{aviso.texto}</p>}

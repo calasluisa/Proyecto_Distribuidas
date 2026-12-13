@@ -7,12 +7,16 @@ base de datos, **manejo centralizado de errores**, **logs estructurados** y **au
 **Stack:** Node.js + Express 5, Socket.io, MySQL (`mysql2`), JWT (`jsonwebtoken`) + `bcryptjs`, Winston + Morgan
 (`winston-daily-rotate-file`), React + Vite, y `net` (TCP) para la consola de recepción.
 
+**Protocolos de red:** la consola de recepción usa TCP (puerto 4000); Socket.io usa el servidor HTTP y puede comunicarse mediante
+WebSocket (con su fallback de long-polling). UDP escucha solo en `127.0.0.1:4001` y responde a `DISPONIBILIDAD` con conteos
+agregados, sin información personal; no acepta comandos ni conexiones remotas.
+
 ## Qué cambió respecto al parcial 1
 
 | Parcial 1 | Parcial 2 |
 |---|---|
 | El recepcionista escribía su nombre | Login con correo y contraseña (bcrypt) y token JWT; el mismo token autentica el WebSocket |
-| Cualquiera podía abrir `/admin` y resetear el hotel | Roles `admin` y `recepcionista`, verificados en cada ruta y en el WebSocket |
+| Cualquiera podía abrir `/admin` y resetear el hotel | Roles `admin`, `recepcionista` y `cliente`, verificados en cada ruta y en el WebSocket |
 | Todas las operaciones por Socket.io | Operaciones de negocio por **API REST**; Socket.io queda para avisos en tiempo real y el apartado temporal |
 | Control de concurrencia en memoria (colas en un proceso) | `SELECT ... FOR UPDATE` dentro de la transacción: funciona aunque haya varias instancias del servidor |
 | Una habitación por reserva | Una reserva puede incluir varias habitaciones (`reserva_habitaciones`), todas o ninguna |
@@ -24,7 +28,7 @@ base de datos, **manejo centralizado de errores**, **logs estructurados** y **au
 
 ```
 HotelSync/
-├── database/            schema.sql, seed.sql, seed_demo.sql
+├── database/            schema.sql, seed.sql, seed_demo.sql, migraciones/
 ├── backend/
 │   ├── server.js        servidor HTTP + Socket.io + consola TCP
 │   ├── app.js           Express: middlewares, rutas /api, frontend compilado, manejador de errores
@@ -36,9 +40,10 @@ HotelSync/
 │   ├── logger/          Winston y Morgan
 │   ├── sockets/         eventos de Socket.io (autenticados con JWT)
 │   ├── tcp/             consola de recepción por TCP (con login)
+│   ├── udp/             consulta local de disponibilidad por UDP
 │   ├── utils/           HttpError, validaciones, fechas
 │   └── pruebas/         prueba de concurrencia y seguridad
-├── frontend/            React + Vite (panel de recepción y administración)
+├── frontend/            React + Vite (panel de clientes, recepción y administración)
 └── postman/             colección con todas las rutas
 ```
 
@@ -51,18 +56,23 @@ Navegador (React) --REST + JWT--> routes -> controllers -> services -> models ->
 ## 1. Base de datos (MySQL Workbench)
 
 `File > Open SQL Script` y ejecutar cada script **completo** con *Query > Execute (All or Selection)* o **Ctrl+Shift+Enter**
-(Ctrl+Enter ejecuta solo la sentencia del cursor), en este orden: `database/schema.sql`, `database/seed.sql` y, opcional,
-`database/seed_demo.sql` (deja habitaciones ocupadas, reservadas y en limpieza; ejecutarlo **una sola vez**).
+(Ctrl+Enter ejecuta solo la sentencia del cursor), en una base nueva ejecuta `database/schema.sql`, `database/seed.sql` y,
+opcionalmente, `database/seed_demo.sql` (deja habitaciones ocupadas, reservadas y en limpieza; ejecutarlo **una sola vez**).
 
 > `schema.sql` **borra y vuelve a crear** `hotelsync_db`, porque el esquema cambió (reservas con varias habitaciones,
 > usuarios, auditoría).
+>
+> Si ya tienes la base de datos y quieres conservar sus datos, **no vuelvas a ejecutar `schema.sql`**. Si aún no aplicaste
+> el rol de cliente, ejecuta primero `database/migraciones/agregar-rol-cliente.sql`; después ejecuta
+> `database/migraciones/forzar-contrasena-clientes.sql` para añadir el estado de contraseña y exigir que los clientes
+> existentes la configuren al volver a iniciar sesión.
 
 ## 2. Backend
 
 ```bash
 cd backend
 npm install
-npm start            # http://localhost:3000  (API en /api, consola TCP en el puerto 4000)
+npm start            # HTTP y WebSocket :3000, TCP :4000, UDP local :4001
 ```
 
 La configuración está en `backend/.env` (modelo en `.env.example`): datos de MySQL, `JWT_SECRET`, `JWT_EXPIRA` (8h),
@@ -87,19 +97,21 @@ Para Google, configura `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`. En Google Cl
 | ana@hotelsync.com | Recep123* | recepcionista |
 | carla@hotelsync.com | Recep123* | recepcionista |
 
-No hay registro público por formulario: el administrador puede crear las cuentas en Administración > Empleados. También se
-puede iniciar sesión con Google; el primer acceso con un correo verificado crea una cuenta de recepcionista cuyo nombre es la
-parte anterior a `@`. Las cuentas creadas con Google usan una contraseña aleatoria que no se muestra ni se puede usar como
-contraseña predecible; se autentican con Google. El administrador puede editar, desactivar o eliminar estas cuentas.
+No hay registro público por formulario: el administrador puede crear cuentas de empleados en Administración > Empleados.
+También se puede iniciar sesión con Google; el primer acceso con un correo verificado crea una cuenta de cliente. Después de
+cada inicio de sesión Google que no tenga contraseña local configurada, aparece un formulario obligatorio antes de navegar:
+la persona elige su propia contraseña de exactamente 8 caracteres, con mayúscula, minúscula, número y símbolo. No se asigna
+una contraseña derivada del correo. El administrador puede editar, desactivar o eliminar cuentas.
 Para generar un hash a mano: `cd backend && npm run hash -- "MiClave"`.
 
 ## Flujo de pantallas
 
 1. **Inicio (público):** muestra cuántas habitaciones hay disponibles hoy, en total y por tipo, sin datos de clientes. Se
    actualiza en tiempo real por el canal público de Socket.io `/publico`, que no pide token.
-2. **Iniciar sesión:** correo y contraseña, o continuar con Google.
-3. **Menú según el rol:** el administrador entra a *Administración* (y puede pasar a *Recepción*); el recepcionista entra al
-   panel de recepción.
+2. **Iniciar sesión:** correo y contraseña, o continuar con Google. Los clientes Google sin contraseña local deben configurarla
+   obligatoriamente antes de entrar al panel; luego pueden iniciar sesión con el mismo correo y la contraseña que eligieron.
+3. **Menú según el rol:** el administrador entra a *Administración* (y puede pasar a *Recepción*); recepción entra al panel
+   operativo; el cliente puede consultar habitaciones, crear reservas y gestionar únicamente las suyas.
 
 ## 5. API REST
 
@@ -111,22 +123,22 @@ Todas las rutas (menos las rutas públicas de salud, autenticación e inicio OAu
 | `GET /api/publico/disponibilidad` | público | conteo de disponibles hoy, total y por tipo |
 | `POST /api/auth/login` | público | `{ correo, contrasena }` -> `{ token, usuario }` |
 | `GET /api/auth/google` | público | inicia OAuth 2.0 con Google |
-| `GET /auth/google/callback` | público | callback de Google; valida la identidad y crea una cuenta de recepcionista si no existe |
+| `GET /auth/google/callback` | público | callback de Google; valida la identidad y crea una cuenta de cliente si no existe |
 | `POST /api/auth/google/intercambiar` | público | intercambia un ticket de un solo uso por `{ token, usuario }` |
-| `GET /api/auth/perfil` | cualquiera | datos del usuario del token |
-| `GET /api/habitaciones?piso=&tipoId=&estado=` | cualquiera | habitaciones con su estado de hoy |
-| `GET /api/habitaciones/disponibles?entrada=&salida=` | cualquiera | libres en un rango de fechas |
-| `GET /api/habitaciones/catalogos` | cualquiera | pisos y tipos |
-| `GET /api/habitaciones/:id` | cualquiera | detalle (incluye si está apartada) |
-| `PATCH /api/habitaciones/:id/estado` | cualquiera | `{ accion }`: checkin, checkout, limpieza-terminada, mantenimiento-on, mantenimiento-off |
+| `GET /api/auth/perfil` | autenticado | datos del usuario del token |
+| `PUT /api/auth/contrasena` | autenticado | establece o cambia contraseña propia; requiere Google reciente o contraseña actual |
+| `GET /api/habitaciones?piso=&tipoId=&estado=` | autenticado | habitaciones con su estado de hoy; sin datos de otros huéspedes |
+| `GET /api/habitaciones/disponibles?entrada=&salida=` | autenticado | libres en un rango de fechas |
+| `GET /api/habitaciones/catalogos` | autenticado | pisos y tipos |
+| `GET /api/habitaciones/:id` | autenticado | detalle sin datos privados de huéspedes |
+| `PATCH /api/habitaciones/:id/estado` | admin, recepcionista | `{ accion }`: checkin, checkout, limpieza-terminada, mantenimiento-on, mantenimiento-off |
 | `POST /api/habitaciones`, `PUT /api/habitaciones/:id` | admin | alta y edición de habitaciones |
-| `GET /api/reservas?estado=&desde=&hasta=&clienteId=&habitacionId=` | cualquiera | listado con filtros |
-| `GET /api/reservas/:id` | cualquiera | detalle con habitaciones, precios y total (factura) |
-| `POST /api/reservas` | cualquiera | `{ habitacionIds: [..], fechaEntrada, fechaSalida, cliente: { cedula, nombre, correo, telefono? } }` |
-| `PATCH /api/reservas/:id/cancelar` | cualquiera | `{ motivo? }` |
-| `GET /api/clientes?q=` o `?cedula=` | cualquiera | búsqueda |
-| `GET /api/clientes/:id` | cualquiera | cliente con historial de reservas |
-| `POST /api/clientes`, `PUT /api/clientes/:id` | cualquiera | alta y edición (la cédula no se cambia) |
+| `GET /api/reservas?estado=&desde=&hasta=&clienteId=&habitacionId=` | cliente (propias), admin, recepcionista | listado con filtros |
+| `GET /api/reservas/:id` | cliente (propia), admin, recepcionista | detalle con habitaciones, precios y total (factura) |
+| `POST /api/reservas` | autenticado | crea una reserva; para clientes, el servidor usa el correo de su cuenta Google |
+| `PATCH /api/reservas/:id/cancelar` | cliente (propia), admin, recepcionista | `{ motivo? }` |
+| `GET /api/clientes?q=`, `GET /api/clientes/:id` | admin, recepcionista | búsqueda y detalle de clientes |
+| `POST /api/clientes`, `PUT /api/clientes/:id` | admin, recepcionista | alta y edición (la cédula no se cambia) |
 | `GET/POST /api/empleados`, `GET/PUT /api/empleados/:id` | admin | listar, crear, editar, activar o desactivar (`{ activo }`) |
 | `DELETE /api/empleados/:id` | admin | elimina la cuenta (no la propia ni el último admin) |
 | `GET /api/admin/estadisticas` | admin | contadores, ocupación e ingresos |
@@ -140,16 +152,20 @@ Todas las rutas (menos las rutas públicas de salud, autenticación e inicio OAu
 
 ## 6. Seguridad
 
-- **Contraseñas** con bcrypt (costo 10); nunca se devuelven ni se escriben en logs. Mínimo 8 caracteres con letras y números.
+- **Contraseñas** con bcrypt (costo 10); nunca se devuelven ni se escriben en logs. Las nuevas contraseñas locales requieren
+  exactamente 8 caracteres, con mayúscula, minúscula, número y símbolo. Configurarlas desde una sesión Google verificada
+  evita depender de una clave inicial predecible.
 - **JWT** firmado con `JWT_SECRET`, con id, nombre y rol; expira en 8 h (un turno).
 - En cada petición se comprueba que el empleado **siga activo**: si el admin lo desactiva, su token deja de servir al instante
   y sus conexiones en tiempo real se cierran.
-- **Roles** con el middleware `permitirRoles('admin')`. El frontend oculta la pestaña de administración, pero la protección
-  real está en el servidor.
+- **Roles** con el middleware `permitirRoles(...)`. El frontend oculta controles operativos a clientes, pero la protección real
+  está en el servidor; reservas y eventos se filtran por el correo autenticado.
 - **WebSocket autenticado**: el cliente envía el JWT en el handshake (`io({ auth: { token } })`); sin token válido se rechaza.
 - **Login** con mensaje genérico ("Credenciales inválidas") para no revelar si el correo existe; los intentos fallidos quedan en
   la auditoría y en el log con nivel `warn`.
-- La consola TCP exige `/login <correo> <contraseña>` antes de cualquier comando.
+- La consola TCP exige `/login <correo> <contraseña>` antes de cualquier comando y solo permite cuentas de administración o recepción.
+- Las cuentas nuevas creadas con Google tienen rol de cliente y se autentican mediante Google; no usan una contraseña predecible.
+- El cliente solo recibe y puede modificar sus propias reservas. El servidor filtra sus datos tanto en REST como en Socket.io.
 
 ## 7. Transacciones ACID y concurrencia
 
@@ -231,6 +247,12 @@ en 0 al terminar.
   fechas, apartado temporal, tiempo real, WebSocket sin token, cancelación, auditoría, permisos de logs, la pantalla pública
   (sin datos privados y actualizada en vivo) y el borrado de empleados. Al final cancela las
   reservas de prueba.
+- **Privacidad de clientes:** `cd backend && npm run probar:privacidad`. Comprueba que los clientes solo reciban sus reservas,
+  que no vean actividad interna ni detalles de otros huéspedes y que el listado se filtre por correo.
+- **Contraseña local:** `cd backend && npm run probar:cuenta`. Verifica establecimiento desde Google, rechazo de claves débiles
+  y exigencia de la contraseña actual en cambios desde una sesión local.
+- **UDP:** `cd backend && npm run probar:udp`. Comprueba que el servicio responda en loopback con conteos agregados y rechace
+  mensajes distintos de `DISPONIBILIDAD`.
 - **Postman:** importa `postman/HotelSync_v2.postman_collection.json`. Ejecuta primero los dos logins: guardan `{{token}}` y
   `{{tokenAdmin}}` automáticamente. Si repites la colección, los "Crear" devuelven 409 porque los datos ya existen (es lo esperado).
 
@@ -258,10 +280,10 @@ en 0 al terminar.
 
 | Cliente -> servidor | Servidor -> clientes |
 |---|---|
-| handshake con `auth: { token }` | `init` (estado completo al conectarse) |
+| handshake con `auth: { token }` | `init` (estado adecuado al rol; los clientes solo reciben sus reservas) |
 | `bloquear-habitacion`, `desbloquear-habitacion` | `habitacion-bloqueada`, `habitacion-desbloqueada` |
-| `pedir-estado` | `reserva-creada`, `reserva-cancelada`, `estado-cambiado` (con `habitaciones` y `reserva`) |
-| | `evento-nuevo` (actividad en vivo), `estado-reiniciado`, `catalogo-cambiado` |
+| `pedir-estado` | `reserva-creada`, `reserva-cancelada`, `estado-cambiado` (datos filtrados para clientes) |
+| | `evento-nuevo` (solo administración/recepción), `estado-reiniciado`, `catalogo-cambiado` |
 | canal `/publico` (sin token) | `disponibilidad` (solo conteos) |
 
 ## 13. Lo que queda para el parcial 3

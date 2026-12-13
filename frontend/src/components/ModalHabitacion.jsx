@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ETIQUETAS, ETIQUETAS_RESERVA, dinero, fechaCorta, noches, sumarDias, incluyeHabitacion } from '../utils';
+import { ETIQUETAS, ETIQUETAS_RESERVA, dinero, fechaCorta, noches, sumarDias, incluyeHabitacion, esCedulaEcuador } from '../utils';
 import Factura from './Factura';
 
 const ACCIONES_POR_ESTADO = {
@@ -13,10 +13,13 @@ const ACCIONES_POR_ESTADO = {
   mantenimiento: [{ accion: 'mantenimiento-off', texto: 'Terminar mantenimiento', principal: true }],
 };
 
-const FORM_VACIO = (hoy) => ({ cedula: '', nombre: '', correo: '', telefono: '', entrada: hoy, salida: sumarDias(hoy, 1) });
+const FORM_VACIO = (hoy, usuario) => ({
+  cedula: '', nombre: usuario?.nombre || '', correo: usuario?.correo || '',
+  telefono: '', entrada: hoy, salida: sumarDias(hoy, 1),
+});
 
 //pasos: info, form, factura, recibo
-export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSocketId, hoy, acciones, avisar, onCerrar }) {
+export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSocketId, hoy, acciones, avisar, onCerrar, esCliente, usuario }) {
   const dialogo = useRef(null);
   const confirmando = useRef(false);
   const [paso, setPaso] = useState('info');
@@ -24,7 +27,7 @@ export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSo
   const [detalles, setDetalles] = useState([]);
   const [ocupado, setOcupado] = useState(false);
   const [ahora, setAhora] = useState(Date.now());
-  const [form, setForm] = useState(() => FORM_VACIO(hoy));
+  const [form, setForm] = useState(() => FORM_VACIO(hoy, usuario));
   const [clienteConocido, setClienteConocido] = useState(false);
   const [recibo, setRecibo] = useState(null);
 
@@ -69,7 +72,7 @@ export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSo
     setOcupado(true);
     const r = await acciones.bloquear(h.id);
     setOcupado(false);
-    if (r.ok) { setAhora(Date.now()); setForm(FORM_VACIO(hoy)); setClienteConocido(false); setPaso('form'); }
+    if (r.ok) { setAhora(Date.now()); setForm(FORM_VACIO(hoy, usuario)); setClienteConocido(false); setPaso('form'); }
     else mostrarError(r);
   }
 
@@ -97,7 +100,7 @@ export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSo
 
   //autocompletar cliente
   async function alSalirDeCedula() {
-    if (!/^\d{10}$/.test(form.cedula)) return;
+    if (esCliente || !esCedulaEcuador(form.cedula)) return;
     const c = await acciones.buscarCliente(form.cedula);
     setClienteConocido(!!c);
     if (c) setForm((f) => ({ ...f, nombre: f.nombre || c.nombre, correo: f.correo || c.correo, telefono: f.telefono || c.telefono }));
@@ -106,6 +109,10 @@ export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSo
   function revisar(e) {
     e.preventDefault();
     limpiarError();
+    if (!esCedulaEcuador(form.cedula)) {
+      setError('Ingrese una cédula ecuatoriana válida (provincia y dígito verificador correctos).');
+      return;
+    }
     setPaso('factura');
   }
 
@@ -129,7 +136,10 @@ export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSo
     }
   }
 
-  const campo = (nombre) => (e) => setForm({ ...form, [nombre]: e.target.value });
+  const campo = (nombre) => (e) => {
+    setForm({ ...form, [nombre]: e.target.value });
+    if (nombre === 'cedula') setError('');
+  };
   const cantNoches = form.salida > form.entrada ? noches(form.entrada, form.salida) : 0;
   const segundos = bloqueo ? Math.max(0, Math.ceil((bloqueo.expiraEn - ahora) / 1000)) : 0;
   const delaHabitacion = reservas.filter((r) => incluyeHabitacion(r, h.id));
@@ -158,22 +168,22 @@ export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSo
         {paso === 'info' && (
           <>
             <p className="modal__servicios">{h.servicios}</p>
-            {h.reservaActual && (
+            {!esCliente && h.reservaActual && (
               <p className="modal__actual">
                 {h.reservaActual.estado === 'en_curso' ? 'Alojado:' : 'Llega hoy:'} <strong>{h.reservaActual.cliente}</strong>
                 , del {fechaCorta(h.reservaActual.fechaEntrada)} al {fechaCorta(h.reservaActual.fechaSalida)}
               </p>
             )}
-            <div className="modal__acciones">
+            {!esCliente && <div className="modal__acciones">
               {(ACCIONES_POR_ESTADO[h.estado] || []).map((a) => (
                 <button key={a.accion} type="button" disabled={ocupado}
                   className={`boton ${a.principal ? 'boton--principal' : 'boton--suave'}`} onClick={() => cambiarEstado(a.accion)}>
                   {a.texto}
                 </button>
               ))}
-            </div>
+            </div>}
 
-            {delaHabitacion.length > 0 && (
+            {!esCliente && delaHabitacion.length > 0 && (
               <div className="modal__reservas">
                 <h3>Reservas de esta habitación</h3>
                 <ul>
@@ -207,14 +217,14 @@ export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSo
           <form className="formulario" onSubmit={revisar}>
             <label className="campo"><span>Cédula {clienteConocido && <em className="campo__nota">cliente registrado</em>}</span>
               <input value={form.cedula} onChange={campo('cedula')} onBlur={alSalirDeCedula} inputMode="numeric" pattern="\d{10}"
-                title="10 dígitos" maxLength={10} required autoFocus /></label>
+                title="Cédula ecuatoriana válida de 10 dígitos" maxLength={10} minLength={10} required autoFocus /></label>
             <label className="campo"><span>Nombre completo</span>
               <input value={form.nombre} onChange={campo('nombre')} minLength={3} maxLength={100} required /></label>
             <div className="formulario__fechas">
-              <label className="campo"><span>Correo</span>
-                <input type="email" value={form.correo} onChange={campo('correo')} maxLength={100} required /></label>
+              <label className="campo"><span>{esCliente ? 'Correo de Google' : 'Correo'}</span>
+                <input type="email" value={form.correo} onChange={campo('correo')} maxLength={100} required readOnly={esCliente} /></label>
               <label className="campo"><span>Teléfono (opcional)</span>
-                <input value={form.telefono} onChange={campo('telefono')} inputMode="tel" maxLength={15} /></label>
+                <input value={form.telefono} onChange={campo('telefono')} inputMode="tel" pattern="\d{7,15}" title="Usa de 7 a 15 dígitos" maxLength={15} /></label>
             </div>
             <div className="formulario__fechas">
               <label className="campo"><span>Entrada</span>

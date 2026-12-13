@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api';
-import { ROLES, fechaHora } from '../../utils';
+import { ROLES, esContrasenaValida, fechaHora } from '../../utils';
 import Info from '../Info';
 
 const NUEVO = { nombre: '', correo: '', contrasena: '', rol: 'recepcionista' };
@@ -35,6 +35,10 @@ export default function Empleados({ avisar, usuario }) {
   async function guardar(e) {
     e.preventDefault();
     setError(null);
+    if ((!editando || form.contrasena) && !esContrasenaValida(form.contrasena)) {
+      setError({ error: 'La contraseña debe tener exactamente 8 caracteres con mayúscula, minúscula, número y símbolo.' });
+      return;
+    }
     let r;
     if (editando) {
       //contraseña vacia no cambia
@@ -108,11 +112,12 @@ export default function Empleados({ avisar, usuario }) {
       <section className="bloque">
         <h2 className="bloque__titulo">{editando ? `Editar a ${editando.nombre}` : 'Nuevo empleado'}</h2>
         <form className="formulario formulario--simple" onSubmit={guardar}>
-          <label className="campo"><span>Nombre</span><input value={form.nombre} onChange={campo('nombre')} required /></label>
-          <label className="campo"><span>Correo</span><input type="email" value={form.correo} onChange={campo('correo')} required /></label>
+          <label className="campo"><span>Nombre</span><input value={form.nombre} onChange={campo('nombre')} minLength={3} maxLength={100} required /></label>
+          <label className="campo"><span>Correo</span><input type="email" value={form.correo} onChange={campo('correo')} maxLength={100} required /></label>
           <label className="campo">
             <span>{editando ? 'Nueva contraseña (opcional)' : 'Contraseña inicial'}</span>
-            <input type="password" value={form.contrasena} onChange={campo('contrasena')} autoComplete="new-password" required={!editando} />
+            <input type="password" value={form.contrasena} onChange={campo('contrasena')}
+              minLength={8} maxLength={8} autoComplete="new-password" required={!editando} />
           </label>
           <label className="campo"><span>Rol</span>
             <select value={form.rol} onChange={campo('rol')} disabled={editando && editando.id === usuario.id}>

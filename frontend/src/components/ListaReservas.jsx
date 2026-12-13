@@ -1,11 +1,13 @@
 import { ETIQUETAS_RESERVA, fechaCorta, numerosHabitaciones } from '../utils';
 
-export default function ListaReservas({ reservas, onAbrir, onCancelar }) {
+export default function ListaReservas({ reservas, onAbrir, onCancelar, titulo = 'Reservas vigentes', esCliente }) {
   return (
     <section className="bloque" aria-labelledby="titulo-reservas">
-      <h2 id="titulo-reservas" className="bloque__titulo">Reservas vigentes <span className="bloque__cuenta">{reservas.length}</span></h2>
+      <h2 id="titulo-reservas" className="bloque__titulo">{titulo} <span className="bloque__cuenta">{reservas.length}</span></h2>
       {reservas.length === 0 ? (
-        <p className="bloque__vacio">No hay reservas vigentes. Abre una habitación para crear la primera.</p>
+        <p className="bloque__vacio">{esCliente
+          ? 'Todavía no tienes reservas. Abre una habitación para crear la primera.'
+          : 'No hay reservas vigentes. Abre una habitación para crear la primera.'}</p>
       ) : (
         <ul className="reservas">
           {reservas.map((r) => (

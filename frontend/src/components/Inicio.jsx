@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { crearSocketPublico } from '../socket';
 import { dinero } from '../utils';
+import hotelHero from '../assets/hotel-hero.svg';
 
 //pantalla publica de inicio
 export default function Inicio({ alEntrar }) {
@@ -32,16 +33,35 @@ export default function Inicio({ alEntrar }) {
         <button type="button" className="boton boton--principal" onClick={alEntrar}>Iniciar sesión</button>
       </header>
 
-      <section className="inicio__principal">
-        <p className="inicio__etiqueta">Disponibles hoy</p>
-        <p className="inicio__numero" aria-live="polite">{datos ? datos.disponibles : '–'}</p>
-        <p className="inicio__total">{datos ? `de ${datos.total} habitaciones` : 'Cargando…'}</p>
-        <span className={`conexion ${conectado ? 'conexion--ok' : 'conexion--caida'}`}>
-          <span className="conexion__punto" aria-hidden="true" />
-          {conectado ? 'Actualizado en tiempo real' : 'Conectando…'}
-        </span>
+      <section className="inicio__hero">
+        <div className="inicio__hero-texto">
+          <p className="inicio__etiqueta">Descanso, comodidad y atención cercana</p>
+          <h1>Tu próxima estadía<br /><span>empieza aquí.</span></h1>
+          <p className="inicio__descripcion">Encuentra el espacio ideal para descansar. Explora nuestras habitaciones y reserva de forma sencilla.</p>
+          <button type="button" className="boton boton--laton" onClick={alEntrar}>Reserva tu habitación</button>
+          <span className={`conexion ${conectado ? 'conexion--ok' : 'conexion--caida'}`}>
+            <span className="conexion__punto" aria-hidden="true" />
+            {conectado ? 'Disponibilidad actualizada en tiempo real' : 'Conectando con disponibilidad…'}
+          </span>
+        </div>
+        <div className="inicio__hero-imagen">
+          <img src={hotelHero} alt="Ilustración de un hotel junto al mar al atardecer" />
+          <div className="inicio__tarjeta-disponibilidad" aria-live="polite">
+            <span>Disponibles hoy</span>
+            <strong>{datos ? datos.disponibles : '–'}</strong>
+            <span>{datos ? `de ${datos.total} habitaciones` : 'habitaciones'}</span>
+          </div>
+        </div>
       </section>
 
+      <section className="inicio__disponibilidad" aria-labelledby="titulo-disponibilidad">
+        <div className="inicio__disponibilidad-cabecera">
+          <div>
+            <p className="inicio__subtitulo">Encuentra tu espacio</p>
+            <h2 id="titulo-disponibilidad">Habitaciones para cada viaje</h2>
+          </div>
+          <p>Consulta disponibilidad y tarifas por noche.</p>
+        </div>
       {datos && (
         <section className="inicio__tipos" aria-label="Disponibilidad por tipo">
           {datos.porTipo.map((t) => (
@@ -55,6 +75,8 @@ export default function Inicio({ alEntrar }) {
           ))}
         </section>
       )}
+      {!datos && <p className="inicio__cargando">Cargando opciones de habitación…</p>}
+      </section>
     </main>
   );
 }

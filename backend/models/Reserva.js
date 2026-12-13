@@ -30,13 +30,14 @@ async function porId(id, db = pool) {
 }
 
 //listado con filtros opcionales
-async function listar({ estado, desde, hasta, clienteId, habitacionId, limite = 200 } = {}, db = pool) {
+async function listar({ estado, desde, hasta, clienteId, habitacionId, correo, limite = 200 } = {}, db = pool) {
     const condiciones = [];
     const valores = [];
     if (estado) { condiciones.push('r.estado IN (?)'); valores.push(estado); }
     if (desde) { condiciones.push('r.fecha_salida > ?'); valores.push(desde); }
     if (hasta) { condiciones.push('r.fecha_entrada < ?'); valores.push(hasta); }
     if (clienteId) { condiciones.push('r.cliente_id = ?'); valores.push(clienteId); }
+    if (correo) { condiciones.push('c.correo = ?'); valores.push(correo); }
     if (habitacionId) {
         condiciones.push('r.id IN (SELECT reserva_id FROM reserva_habitaciones WHERE habitacion_id = ?)');
         valores.push(habitacionId);
@@ -47,7 +48,7 @@ async function listar({ estado, desde, hasta, clienteId, habitacionId, limite = 
 }
 
 //reservas vigentes
-const vigentes = (db = pool) => listar({ estado: ['activa', 'en_curso'] }, db);
+const vigentes = (correo, db = pool) => listar({ estado: ['activa', 'en_curso'], correo }, db);
 
 //reservas que afectan hoy
 async function actuales(hoy, db = pool) {

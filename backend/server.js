@@ -13,6 +13,7 @@ const realtime = require('./services/realtime');
 const registrarSockets = require('./sockets/socketHandler');
 const { registrarPublico } = require('./sockets/publico');
 const { iniciarTcp } = require('./tcp/tcpServer');
+const { iniciarUdp } = require('./udp/udpServer');
 const ciclo = require('./utils/ciclo');
 const { version } = require('./package.json');
 
@@ -26,6 +27,7 @@ registrarPublico(io);
 
 const PORT = Number(process.env.PORT) || 3000;
 let tcp = null;
+let udp = null;
 let apagando = false;
 
 //cierre ordenado del servidor
@@ -40,6 +42,7 @@ async function apagar(motivo, codigo = 0) {
     try {
         io.close();
         if (tcp) tcp.close();
+        if (udp) udp.close();
         await new Promise((resolve) => server.close(() => resolve()));
         await pool.end();
     } catch (err) {
@@ -90,6 +93,7 @@ async function iniciar() {
         if (!fs.existsSync(app.dist)) logger.info('Sin frontend/dist: use npm run dev en frontend');
     });
     if (process.env.TCP_PORT) tcp = iniciarTcp(Number(process.env.TCP_PORT));
+    udp = iniciarUdp(Number(process.env.UDP_PORT) || 4001);
 }
 
 iniciar();

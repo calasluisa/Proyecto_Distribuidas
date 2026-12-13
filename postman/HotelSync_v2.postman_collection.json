@@ -657,7 +657,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"habitacionIds\": [\n    9\n  ],\n  \"fechaEntrada\": \"{{fechaEntrada}}\",\n  \"fechaSalida\": \"{{fechaSalida}}\",\n  \"cliente\": {\n    \"cedula\": \"1712345678\",\n    \"nombre\": \"María Torres\",\n    \"correo\": \"maria.torres@correo.com\",\n    \"telefono\": \"0991111111\"\n  }\n}",
+              "raw": "{\n  \"habitacionIds\": [\n    9\n  ],\n  \"fechaEntrada\": \"{{fechaEntrada}}\",\n  \"fechaSalida\": \"{{fechaSalida}}\",\n  \"cliente\": {\n    \"cedula\": \"0100000017\",\n    \"nombre\": \"María Torres\",\n    \"correo\": \"maria.torres@correo.com\",\n    \"telefono\": \"0991111111\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -703,7 +703,7 @@
             "description": "Demuestra el control de concurrencia: la transacción detecta el solapamiento y hace ROLLBACK.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"habitacionIds\": [\n    9\n  ],\n  \"fechaEntrada\": \"{{fechaEntrada}}\",\n  \"fechaSalida\": \"{{fechaSalida}}\",\n  \"cliente\": {\n    \"cedula\": \"1798765432\",\n    \"nombre\": \"Carlos Vega\",\n    \"correo\": \"carlos.vega@correo.com\"\n  }\n}",
+              "raw": "{\n  \"habitacionIds\": [\n    9\n  ],\n  \"fechaEntrada\": \"{{fechaEntrada}}\",\n  \"fechaSalida\": \"{{fechaSalida}}\",\n  \"cliente\": {\n    \"cedula\": \"1700000027\",\n    \"nombre\": \"Carlos Vega\",\n    \"correo\": \"carlos.vega@correo.com\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -738,7 +738,7 @@
             "description": "Atomicidad: si alguna de las habitaciones no está libre, no se guarda nada.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"habitacionIds\": [\n    10,\n    11\n  ],\n  \"fechaEntrada\": \"{{fechaEntrada}}\",\n  \"fechaSalida\": \"{{fechaSalida}}\",\n  \"cliente\": {\n    \"cedula\": \"0502468135\",\n    \"nombre\": \"Lucía Andrade\",\n    \"correo\": \"lucia.andrade@correo.com\"\n  }\n}",
+              "raw": "{\n  \"habitacionIds\": [\n    10,\n    11\n  ],\n  \"fechaEntrada\": \"{{fechaEntrada}}\",\n  \"fechaSalida\": \"{{fechaSalida}}\",\n  \"cliente\": {\n    \"cedula\": \"0500000039\",\n    \"nombre\": \"Lucía Andrade\",\n    \"correo\": \"lucia.andrade@correo.com\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -989,7 +989,7 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/clientes?cedula=1712345678",
+              "raw": "{{baseUrl}}/clientes?cedula=0100000017",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -999,7 +999,7 @@
               "query": [
                 {
                   "key": "cedula",
-                  "value": "1712345678"
+                  "value": "0100000017"
                 }
               ]
             },
@@ -1032,7 +1032,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"cedula\": \"1755555555\",\n  \"nombre\": \"Andrea Molina\",\n  \"correo\": \"andrea.molina@correo.com\",\n  \"telefono\": \"0995555555\"\n}",
+              "raw": "{\n  \"cedula\": \"1800000042\",\n  \"nombre\": \"Andrea Molina\",\n  \"correo\": \"andrea.molina@correo.com\",\n  \"telefono\": \"0995555555\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

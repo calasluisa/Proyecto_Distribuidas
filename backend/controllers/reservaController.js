@@ -3,12 +3,12 @@ const contexto = require('../utils/contexto');
 
 //GET /api/reservas?estado=&desde=&hasta=&clienteId=&habitacionId=
 async function listar(req, res) {
-    res.json(await reservaService.listar(req.query));
+    res.json(await reservaService.listar(req.query, req.usuario));
 }
 
 //GET /api/reservas/:id
 async function obtener(req, res) {
-    res.json(await reservaService.obtener(req.params.id));
+    res.json(await reservaService.obtener(req.params.id, req.usuario));
 }
 
 //POST /api/reservas

@@ -5,13 +5,10 @@ const auditoria = require('./auditoriaService');
 const realtime = require('./realtime');
 const HttpError = require('../utils/HttpError');
 const { Validador, texto, esCorreo, idDeRuta } = require('../utils/validar');
+const { esContrasenaValida, MENSAJE_CONTRASENA } = require('../utils/validarContrasena');
 
 const ROLES = ['admin', 'recepcionista'];
 const COSTO_BCRYPT = 10;
-
-//8+ caracteres, letra y numero
-const claveValida = (c) => typeof c === 'string' && c.length >= 8 && c.length <= 72 && /[A-Za-z]/.test(c) && /\d/.test(c);
-const MSG_CLAVE = 'La contraseña debe tener entre 8 y 72 caracteres, con al menos una letra y un número';
 
 const listar = () => Usuario.listar();
 
@@ -26,9 +23,9 @@ async function crear(datos, ctx) {
     const nuevo = { nombre: texto(d.nombre), correo: texto(d.correo).toLowerCase(), rol: d.rol || 'recepcionista' };
     const v = new Validador();
     if (nuevo.nombre.length < 3 || nuevo.nombre.length > 100) v.error('nombre', 'El nombre debe tener entre 3 y 100 caracteres');
-    if (!esCorreo(nuevo.correo)) v.error('correo', 'Ingrese un correo válido');
+    if (!esCorreo(nuevo.correo) || nuevo.correo.length > 100) v.error('correo', 'Ingrese un correo válido de hasta 100 caracteres');
     if (!ROLES.includes(nuevo.rol)) v.error('rol', `El rol debe ser: ${ROLES.join(' o ')}`);
-    if (!claveValida(d.contrasena)) v.error('contrasena', MSG_CLAVE);
+    if (!esContrasenaValida(d.contrasena)) v.error('contrasena', MENSAJE_CONTRASENA);
     v.verificar('Revise los datos del empleado');
 
     const passwordHash = await bcrypt.hash(d.contrasena, COSTO_BCRYPT);
@@ -56,7 +53,7 @@ async function actualizar(idTexto, datos, ctx) {
     }
     if (d.correo !== undefined) {
         cambios.correo = texto(d.correo).toLowerCase();
-        if (!esCorreo(cambios.correo)) v.error('correo', 'Ingrese un correo válido');
+        if (!esCorreo(cambios.correo) || cambios.correo.length > 100) v.error('correo', 'Ingrese un correo válido de hasta 100 caracteres');
     }
     if (d.rol !== undefined) {
         cambios.rol = d.rol;
@@ -66,7 +63,9 @@ async function actualizar(idTexto, datos, ctx) {
         if (typeof d.activo !== 'boolean') v.error('activo', 'El campo activo debe ser true o false');
         cambios.activo = d.activo ? 1 : 0;
     }
-    if (d.contrasena !== undefined && !claveValida(d.contrasena)) v.error('contrasena', MSG_CLAVE);
+    if (d.contrasena !== undefined && !esContrasenaValida(d.contrasena)) {
+        v.error('contrasena', MENSAJE_CONTRASENA);
+    }
     if (Object.keys(cambios).length === 0 && d.contrasena === undefined) {
         v.error('body', 'Envíe al menos un campo: nombre, correo, rol, activo o contrasena');
     }

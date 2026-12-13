@@ -1,9 +1,9 @@
 const express = require('express');
 const c = require('../controllers/clienteController');
-const { verificarToken } = require('../middleware/auth');
+const { verificarToken, permitirRoles } = require('../middleware/auth');
 
 const router = express.Router();
-router.use(verificarToken);
+router.use(verificarToken, permitirRoles('admin', 'recepcionista'));
 
 router.get('/', c.listar);
 router.get('/:id', c.obtener);

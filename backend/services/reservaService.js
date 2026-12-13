@@ -29,9 +29,11 @@ function validar(datos) {
 
     const c = d.cliente || {};
     const cliente = { cedula: texto(c.cedula), nombre: texto(c.nombre), correo: texto(c.correo).toLowerCase(), telefono: texto(c.telefono) };
-    if (!esCedula(cliente.cedula)) v.error('cliente.cedula', 'La cédula debe tener 10 dígitos');
+    if (!esCedula(cliente.cedula)) v.error('cliente.cedula', 'Ingrese una cédula ecuatoriana válida de 10 dígitos.');
     if (cliente.nombre.length < 3 || cliente.nombre.length > 100) v.error('cliente.nombre', 'Ingrese el nombre completo del cliente (3 a 100 caracteres)');
-    if (!esCorreo(cliente.correo)) v.error('cliente.correo', 'Ingrese un correo válido');
+    if (!esCorreo(cliente.correo) || cliente.correo.length > 100) {
+        v.error('cliente.correo', 'Ingrese un correo válido de hasta 100 caracteres');
+    }
     if (cliente.telefono && !/^\d{7,15}$/.test(cliente.telefono)) v.error('cliente.telefono', 'El teléfono debe tener entre 7 y 15 dígitos');
 
     const { fechaEntrada, fechaSalida } = d;
@@ -48,8 +50,11 @@ function validar(datos) {
 
 //crear reserva (transaccion)
 async function crear(datos, ctx) {
-    const { habitacionIds, cliente, fechaEntrada, fechaSalida } = validar(datos);
     const { usuario } = ctx;
+    const entrada = usuario.rol === 'cliente'
+        ? { ...datos, cliente: { ...(datos && datos.cliente), correo: usuario.correo } }
+        : datos;
+    const { habitacionIds, cliente, fechaEntrada, fechaSalida } = validar(entrada);
 
     //apartada por otro empleado
     for (const id of habitacionIds) {
@@ -82,6 +87,12 @@ async function crear(datos, ctx) {
         }
 
         //3) guardar todo
+        if (usuario.rol === 'cliente') {
+            const existente = await Cliente.porCedula(cliente.cedula, conn);
+            if (existente && existente.correo.toLowerCase() !== usuario.correo.toLowerCase()) {
+                throw HttpError.conflict('La cédula ingresada ya está asociada a otro cliente.');
+            }
+        }
         const clienteId = await Cliente.guardar(conn, cliente);
         const detalle = habs.map((h) => ({ habitacionId: h.id, numero: h.numero, precioNoche: h.precioBase, subtotal: h.precioBase * n }));
         const total = detalle.reduce((s, x) => s + x.subtotal, 0);
@@ -117,8 +128,11 @@ async function cancelar(idTexto, motivo, ctx) {
     const { previa, evento } = await transaccion(async (conn) => {
         const fila = await Reserva.bloquear(conn, reservaId);
         if (!fila) throw HttpError.notFound(`La reserva #${reservaId} no existe`);
-        if (fila.estado !== 'activa') throw HttpError.conflict(`Solo se pueden cancelar reservas activas (esta está ${fila.estado})`);
         const r = await Reserva.porId(reservaId, conn);
+        if (ctx.usuario.rol === 'cliente' && r.correo.toLowerCase() !== ctx.usuario.correo.toLowerCase()) {
+            throw HttpError.notFound(`La reserva #${reservaId} no existe`);
+        }
+        if (fila.estado !== 'activa') throw HttpError.conflict(`Solo se pueden cancelar reservas activas (esta está ${fila.estado})`);
         await Reserva.cambiarEstado(conn, reservaId, 'cancelada');
         const ev = await auditoria.registrar(conn, ctx, {
             accion: 'cancelar', entidad: 'reserva', entidadId: reservaId,
@@ -135,14 +149,17 @@ async function cancelar(idTexto, motivo, ctx) {
     return { reserva, habitaciones };
 }
 
-async function obtener(idTexto) {
+async function obtener(idTexto, usuario) {
     const reserva = await Reserva.porId(idDeRuta(idTexto, 'id de la reserva'));
     if (!reserva) throw HttpError.notFound(`La reserva #${idTexto} no existe`);
+    if (usuario && usuario.rol === 'cliente' && reserva.correo.toLowerCase() !== usuario.correo.toLowerCase()) {
+        throw HttpError.notFound(`La reserva #${idTexto} no existe`);
+    }
     return reserva;
 }
 
 //listado con filtros
-async function listar(q = {}) {
+async function listar(q = {}, usuario) {
     const v = new Validador();
     const estado = q.estado ? String(q.estado).split(',') : undefined;
     if (estado && !estado.every((e) => ESTADOS.includes(e))) v.error('estado', `Estado inválido. Use: ${ESTADOS.join(', ')}`);
@@ -153,7 +170,12 @@ async function listar(q = {}) {
         estado, desde: q.desde, hasta: q.hasta,
         clienteId: q.clienteId ? idDeRuta(q.clienteId, 'clienteId') : undefined,
         habitacionId: q.habitacionId ? idDeRuta(q.habitacionId, 'habitacionId') : undefined,
+        correo: usuario && usuario.rol === 'cliente' ? usuario.correo : undefined,
     });
 }
 
-module.exports = { crear, cancelar, obtener, listar, listarVigentes: () => Reserva.vigentes(), validar };
+module.exports = {
+    crear, cancelar, obtener, listar,
+    listarVigentes: (usuario) => Reserva.vigentes(usuario && usuario.rol === 'cliente' ? usuario.correo : undefined),
+    validar,
+};

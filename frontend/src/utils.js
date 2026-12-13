@@ -10,7 +10,30 @@ export const ETIQUETAS = {
 
 export const ETIQUETAS_RESERVA = { activa: 'Activa', en_curso: 'En curso', finalizada: 'Finalizada', cancelada: 'Cancelada' };
 
-export const ROLES = { admin: 'Administrador', recepcionista: 'Recepcionista' };
+export const ROLES = { admin: 'Administrador', recepcionista: 'Recepcionista', cliente: 'Cliente' };
+
+export function esCedulaEcuador(cedula) {
+  if (!/^\d{10}$/.test(cedula)) return false;
+  const provincia = Number(cedula.slice(0, 2));
+  if ((provincia < 1 || provincia > 24) && provincia !== 30) return false;
+  if (Number(cedula[2]) >= 6) return false;
+
+  const suma = [...cedula.slice(0, 9)].reduce((total, digito, indice) => {
+    let valor = Number(digito) * (indice % 2 === 0 ? 2 : 1);
+    if (valor > 9) valor -= 9;
+    return total + valor;
+  }, 0);
+  return (10 - (suma % 10)) % 10 === Number(cedula[9]);
+}
+
+export function esContrasenaValida(contrasena) {
+  return typeof contrasena === 'string'
+    && contrasena.length === 8
+    && /[a-z]/.test(contrasena)
+    && /[A-Z]/.test(contrasena)
+    && /\d/.test(contrasena)
+    && /[^A-Za-z0-9]/.test(contrasena);
+}
 
 //suma dias a fecha
 export function sumarDias(fecha, dias) {

@@ -54,10 +54,20 @@ function sumarDias(fecha, n) {
     return d.toISOString().slice(0, 10);
 }
 
-let cedula = 1000000000 + Math.floor(Math.random() * 8000000000);
+let secuenciaCedula = 0;
+function cedulaDePrueba() {
+    const base = `010${String(secuenciaCedula++).padStart(6, '0')}`;
+    let suma = 0;
+    for (let i = 0; i < 9; i++) {
+        let digito = Number(base[i]) * (i % 2 === 0 ? 2 : 1);
+        if (digito > 9) digito -= 9;
+        suma += digito;
+    }
+    return `${base}${(10 - (suma % 10)) % 10}`;
+}
 const reserva = (habitacionIds, entrada, salida) => ({
     habitacionIds, fechaEntrada: entrada, fechaSalida: salida,
-    cliente: { cedula: String(cedula++), nombre: 'Cliente de Prueba', correo: 'prueba@correo.com' },
+    cliente: { cedula: cedulaDePrueba(), nombre: 'Cliente de Prueba', correo: 'prueba@correo.com' },
 });
 const registrar = (r) => { if (r.status === 201) creadas.push(r.body.reserva.id); return r; };
 
@@ -185,8 +195,8 @@ async function main() {
 
     console.log('\n11. Eliminar empleados');
     const correoTmp = `temporal${Date.now()}@hotelsync.com`;
-    const tmp = await api(tAdmin, 'POST', '/empleados', { nombre: 'Empleado Temporal', correo: correoTmp, contrasena: 'Temporal2026', rol: 'recepcionista' });
-    const tTmp = await login(correoTmp, 'Temporal2026');
+    const tmp = await api(tAdmin, 'POST', '/empleados', { nombre: 'Empleado Temporal', correo: correoTmp, contrasena: 'Tempo!26', rol: 'recepcionista' });
+    const tTmp = await login(correoTmp, 'Tempo!26');
     const recBorra = await api(tAna, 'DELETE', `/empleados/${tmp.body.id}`);
     comprobar('un recepcionista no puede eliminar empleados (403)', recBorra.status === 403, recBorra.status);
     const borrado = await api(tAdmin, 'DELETE', `/empleados/${tmp.body.id}`);

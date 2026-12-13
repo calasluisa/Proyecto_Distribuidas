@@ -11,12 +11,33 @@ const { hoy } = require('../utils/fechas');
 const logger = require('../logger').modulo('socket');
 
 //estado inicial
-async function estadoInicial() {
+function habitacionesCliente(habitaciones) {
+    return habitaciones.map(({ reservaActual, ...habitacion }) => habitacion);
+}
+
+function bloqueosCliente(bloqueos, socketId) {
+    return bloqueos.map((bloqueo) => ({
+        habitacionId: bloqueo.habitacionId,
+        usuario: bloqueo.socketId === socketId ? 'Tú' : 'Otra persona',
+        expiraEn: bloqueo.expiraEn,
+        ...(bloqueo.socketId === socketId ? { socketId } : {}),
+    }));
+}
+
+async function estadoInicial(usuario, socket) {
     const [catalogos, habitaciones, reservas, eventos] = await Promise.all([
         habitacionService.catalogos(), habitacionService.listar(),
-        reservaService.listarVigentes(), auditoria.ultimosPanel(20),
+        reservaService.listarVigentes(usuario), usuario.rol === 'cliente' ? Promise.resolve([]) : auditoria.ultimosPanel(20),
     ]);
-    return { hoy: hoy(), ...catalogos, habitaciones, reservas, bloqueos: lockService.listar(), eventos };
+    const cliente = usuario.rol === 'cliente';
+    return {
+        hoy: hoy(),
+        ...catalogos,
+        habitaciones: cliente ? habitacionesCliente(habitaciones) : habitaciones,
+        reservas,
+        bloqueos: cliente ? bloqueosCliente(lockService.listar(), socket.id) : lockService.listar(),
+        eventos,
+    };
 }
 
 //responder con ack
@@ -39,7 +60,11 @@ function registrarSockets(io) {
         try {
             const token = socket.handshake.auth && socket.handshake.auth.token;
             if (!token) throw HttpError.unauthorized('Falta el token de acceso');
-            socket.data.usuario = await authService.usuarioDeToken(token);
+            const usuario = await authService.usuarioDeToken(token);
+            if (!usuario.contrasenaConfigurada) {
+                throw HttpError.forbidden('Configura tu contraseña antes de usar el sistema.');
+            }
+            socket.data.usuario = usuario;
             next();
         } catch (err) {
             const { message } = clasificar(err);
@@ -54,6 +79,7 @@ function registrarSockets(io) {
     io.on('connection', (socket) => {
         const usuario = socket.data.usuario;
         socket.join(`usuario:${usuario.id}`);
+        socket.join(`rol:${usuario.rol}`);
         logger.info(`${usuario.nombre} se conectó al panel`, { usuario: usuario.correo, socketId: socket.id });
 
         //apartar habitacion 60 s
@@ -67,7 +93,10 @@ function registrarSockets(io) {
                 if (id !== habitacionId) realtime.emitir('habitacion-desbloqueada', { habitacionId: id });
             });
             const r = lockService.bloquear(habitacionId, { usuarioId: usuario.id, usuario: usuario.nombre, socketId: socket.id });
-            if (!r.ok) throw HttpError.conflict(`La habitación ${hab.numero} está siendo reservada por ${r.bloqueo.usuario}`);
+            if (!r.ok) {
+                const quien = usuario.rol === 'cliente' ? 'otra persona' : r.bloqueo.usuario;
+                throw HttpError.conflict(`La habitación ${hab.numero} está siendo reservada por ${quien}`);
+            }
             realtime.emitir('habitacion-bloqueada', r.bloqueo);
             return { bloqueo: r.bloqueo };
         }));
@@ -78,7 +107,7 @@ function registrarSockets(io) {
         }));
 
         //pedir estado completo
-        socket.on('pedir-estado', responder(socket, async () => ({ estado: await estadoInicial() })));
+        socket.on('pedir-estado', responder(socket, async () => ({ estado: await estadoInicial(usuario, socket) })));
 
         //liberar al desconectarse
         socket.on('disconnect', () => {
@@ -87,7 +116,7 @@ function registrarSockets(io) {
                 realtime.emitir('habitacion-desbloqueada', { habitacionId }));
         });
 
-        estadoInicial()
+        estadoInicial(usuario, socket)
             .then((estado) => socket.emit('init', estado))
             .catch((err) => logger.error('No se pudo enviar el estado inicial', { error: err.message }));
     });

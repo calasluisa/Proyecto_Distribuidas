@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" fill="none">
+  <defs>
+    <linearGradient id="sky" x1="480" y1="0" x2="480" y2="640" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#b7c8c7"/>
+      <stop offset=".58" stop-color="#e4d7ba"/>
+      <stop offset="1" stop-color="#b87755"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="500" y1="320" x2="500" y2="600" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#477d7c"/>
+      <stop offset="1" stop-color="#244b55"/>
+    </linearGradient>
+    <linearGradient id="hotel" x1="720" y1="80" x2="720" y2="640" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f0e5cf"/>
+      <stop offset="1" stop-color="#c5a77f"/>
+    </linearGradient>
+    <clipPath id="frame">
+      <rect width="960" height="640" rx="28"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <path fill="url(#sky)" d="M0 0h960v640H0z"/>
+    <circle cx="300" cy="190" r="67" fill="#f3d9a1" opacity=".92"/>
+    <path fill="#8ca7a0" d="m0 330 155-102 146 86 135-135 174 145 116-89 234 109v171H0z"/>
+    <path fill="#587e79" d="m0 380 175-84 170 89 139-95 157 100 149-92 170 85v161H0z"/>
+    <path fill="url(#sea)" d="M0 383c126 12 211-15 321-2 137 17 219 21 333-1 116-22 202-17 306-3v263H0z"/>
+    <path stroke="#d7c39c" stroke-width="8" d="M48 442c87-10 139-9 206 0m-171 39c72-7 121-6 182 1m75-53c56 4 101 11 151 20m-113 32c71 1 124 8 176 17"/>
+    <path fill="url(#hotel)" d="M627 83h333v557H627z"/>
+    <path fill="#9d7958" d="M607 72h373v28H607z"/>
+    <path fill="#725941" d="M604 206h356v17H604zm0 117h356v17H604zm0 117h356v17H604zm0 117h356v17H604z"/>
+    <path fill="#41636a" d="M651 126h81v67h-81zm111 0h81v67h-81zm111 0h64v67h-64zM651 245h81v66h-81zm111 0h81v66h-81zm111 0h64v66h-64zM651 363h81v66h-81zm111 0h81v66h-81zm111 0h64v66h-64zM651 480h81v66h-81zm111 0h81v66h-81zm111 0h64v66h-64z"/>
+    <path fill="#dec89e" d="M651 126h81v10h-81zm111 0h81v10h-81zm111 0h64v10h-64zM651 245h81v10h-81zm111 0h81v10h-81zm111 0h64v10h-64zM651 363h81v10h-81zm111 0h81v10h-81zm111 0h64v10h-64zM651 480h81v10h-81zm111 0h81v10h-81zm111 0h64v10h-64z"/>
+    <path fill="#d2b88e" d="M0 584c144-18 280-13 401 3v53H0zm503 13c40-10 80-8 119 0v43H503z"/>
+    <path fill="#315c51" d="M53 536h28v48H53zm-11-8h50l-25-49-25 49zm47 20h24v36H89zm-10-6h44l-22-39z"/>
+    <path fill="#2f594f" d="M514 553h22v39h-22zm-9-6h40l-20-35z"/>
+    <path fill="#fff" fill-opacity=".08" d="M0 0h960v640H0z"/>
+  </g>
+</svg>

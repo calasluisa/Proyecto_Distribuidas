@@ -7,6 +7,11 @@ async function verificarToken(req, res, next) {
     if (tipo !== 'Bearer' || !token) throw HttpError.unauthorized('Falta el token de acceso (Authorization: Bearer <token>)');
 
     req.usuario = await authService.usuarioDeToken(token);
+    const rutaContrasena = req.originalUrl.split('?')[0] === '/api/auth/contrasena';
+    const puedeConfigurar = req.method === 'PUT' && rutaContrasena;
+    if (!req.usuario.contrasenaConfigurada && !puedeConfigurar) {
+        throw HttpError.forbidden('Configura tu contraseña antes de usar el sistema.');
+    }
     next();
 }
 

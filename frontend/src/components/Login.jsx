@@ -22,7 +22,7 @@ export default function Login({ alEntrar, aviso, volver, oauthProcesando = false
     <main className="login">
       <form className="login__ficha" onSubmit={enviar}>
         <h1 className="login__marca">HotelSync</h1>
-        <p>Ingresa con la cuenta que te entregó el administrador.</p>
+        <p>Ingresa con correo y contraseña o continúa con Google. Desde tu panel puedes configurar una contraseña local.</p>
         {aviso && <p className="mensaje mensaje--aviso" role="status">{aviso}</p>}
         <label className="campo">
           <span>Correo</span>

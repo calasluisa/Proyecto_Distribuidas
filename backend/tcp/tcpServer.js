@@ -110,6 +110,9 @@ async function procesarLinea(socket, linea) {
             const m = linea.match(/^\/login\s+(\S+)\s+(\S+)$/i);
             if (!m) throw HttpError.unauthorized('Inicie sesión con: /login <correo> <contraseña>');
             const { usuario } = await authService.login({ correo: m[1], contrasena: m[2] }, { ip: socket.remoteAddress });
+            if (!['admin', 'recepcionista'].includes(usuario.rol)) {
+                throw HttpError.forbidden('La consola TCP es solo para administración y recepción.');
+            }
             sesiones.set(socket, usuario);
             logger.info(`${usuario.nombre} inició sesión en la consola TCP`, { usuario: usuario.correo });
             enviar(socket, `${PREFIJO} Bienvenido, ${usuario.nombre} (${usuario.rol}). Escriba /ayuda para ver los comandos.`);

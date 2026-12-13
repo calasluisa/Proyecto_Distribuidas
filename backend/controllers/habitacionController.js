@@ -3,15 +3,23 @@ const lockService = require('../services/lockService');
 const contexto = require('../utils/contexto');
 const { idDeRuta } = require('../utils/validar');
 
+function vistaHabitacion(habitacion, usuario) {
+    if (usuario.rol !== 'cliente') return habitacion;
+    const { reservaActual, ...publica } = habitacion;
+    return publica;
+}
+
 //GET /api/habitaciones?piso=&tipoId=&estado=
 async function listar(req, res) {
     const { piso, tipoId, estado } = req.query;
-    res.json(await habitacionService.listar({ piso, tipoId, estado }));
+    const habitaciones = await habitacionService.listar({ piso, tipoId, estado });
+    res.json(habitaciones.map((h) => vistaHabitacion(h, req.usuario)));
 }
 
 //GET /api/habitaciones/disponibles?entrada=&salida=
 async function disponibles(req, res) {
-    res.json(await habitacionService.disponibles(req.query.entrada, req.query.salida));
+    const habitaciones = await habitacionService.disponibles(req.query.entrada, req.query.salida);
+    res.json(habitaciones.map((h) => vistaHabitacion(h, req.usuario)));
 }
 
 //GET /api/habitaciones/catalogos
@@ -22,7 +30,16 @@ async function catalogos(req, res) {
 //GET /api/habitaciones/:id
 async function obtener(req, res) {
     const hab = await habitacionService.obtenerOFallar(idDeRuta(req.params.id));
-    res.json({ ...hab, bloqueo: lockService.obtener(hab.id) });
+    const bloqueo = lockService.obtener(hab.id);
+    const vistaBloqueo = req.usuario.rol === 'cliente' && bloqueo
+        ? {
+            habitacionId: bloqueo.habitacionId,
+            usuario: bloqueo.usuarioId === req.usuario.id ? 'Tú' : 'Otra persona',
+            expiraEn: bloqueo.expiraEn,
+            ...(bloqueo.usuarioId === req.usuario.id ? { socketId: bloqueo.socketId } : {}),
+        }
+        : bloqueo;
+    res.json({ ...vistaHabitacion(hab, req.usuario), bloqueo: vistaBloqueo });
 }
 
 //PATCH /api/habitaciones/:id/estado

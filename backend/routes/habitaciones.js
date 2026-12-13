@@ -5,12 +5,12 @@ const { verificarToken, permitirRoles } = require('../middleware/auth');
 const router = express.Router();
 router.use(verificarToken);
 
-//cualquier empleado
+//consulta para cualquier usuario autenticado
 router.get('/', c.listar);
 router.get('/disponibles', c.disponibles);
 router.get('/catalogos', c.catalogos);
 router.get('/:id', c.obtener);
-router.patch('/:id/estado', c.cambiarEstado);
+router.patch('/:id/estado', permitirRoles('admin', 'recepcionista'), c.cambiarEstado);
 
 //solo administrador
 router.post('/', permitirRoles('admin'), c.crear);

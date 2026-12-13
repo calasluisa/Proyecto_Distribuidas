@@ -8,5 +8,6 @@ router.post('/login', authController.login);
 router.get('/google', authController.iniciarGoogle);
 router.post('/google/intercambiar', authController.intercambiarTicketGoogle);
 router.get('/perfil', verificarToken, authController.perfil);
+router.put('/contrasena', verificarToken, authController.establecerContrasena);
 
 module.exports = router;

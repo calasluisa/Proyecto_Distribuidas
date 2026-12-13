@@ -46,7 +46,8 @@ CREATE TABLE usuarios (
   nombre VARCHAR(100) NOT NULL,
   correo VARCHAR(100) NOT NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
-  rol ENUM('admin','recepcionista') NOT NULL DEFAULT 'recepcionista',
+  contrasena_configurada TINYINT(1) NOT NULL DEFAULT 1,
+  rol ENUM('admin','recepcionista','cliente') NOT NULL DEFAULT 'recepcionista',
   activo TINYINT(1) NOT NULL DEFAULT 1,
   creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

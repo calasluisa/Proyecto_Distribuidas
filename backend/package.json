@@ -7,6 +7,10 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "probar": "node pruebas/concurrencia.js",
+    "probar:privacidad": "node pruebas/privacidadCliente.js",
+    "probar:cuenta": "node pruebas/autenticacionCuenta.js",
+    "probar:udp": "node pruebas/udp.js",
+    "probar:validaciones": "node pruebas/validaciones.js",
     "hash": "node scripts/hash.js"
   },
   "license": "ISC",

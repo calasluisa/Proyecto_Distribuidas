@@ -9,6 +9,11 @@ async function login(req, res) {
     res.json({ message: 'Inicio de sesión exitoso', ...resultado });
 }
 
+//PUT /api/auth/contrasena
+async function establecerContrasena(req, res) {
+    res.json(await authService.establecerContrasena(req.body, contexto(req)));
+}
+
 //GET /api/auth/perfil
 function perfil(req, res) {
     res.json(req.usuario);
@@ -48,4 +53,4 @@ function intercambiarTicketGoogle(req, res) {
     res.json(authService.consumirTicketGoogle(req.body && req.body.ticket));
 }
 
-module.exports = { login, perfil, iniciarGoogle, callbackGoogle, intercambiarTicketGoogle };
+module.exports = { login, establecerContrasena, perfil, iniciarGoogle, callbackGoogle, intercambiarTicketGoogle };
