@@ -1,0 +1,125 @@
+const bcrypt = require('bcryptjs');
+const { transaccion } = require('../config/db');
+const Usuario = require('../models/Usuario');
+const auditoria = require('./auditoriaService');
+const realtime = require('./realtime');
+const HttpError = require('../utils/HttpError');
+const { Validador, texto, esCorreo, idDeRuta } = require('../utils/validar');
+
+const ROLES = ['admin', 'recepcionista'];
+const COSTO_BCRYPT = 10;
+
+//8+ caracteres, letra y numero
+const claveValida = (c) => typeof c === 'string' && c.length >= 8 && c.length <= 72 && /[A-Za-z]/.test(c) && /\d/.test(c);
+const MSG_CLAVE = 'La contraseña debe tener entre 8 y 72 caracteres, con al menos una letra y un número';
+
+const listar = () => Usuario.listar();
+
+async function obtener(idTexto) {
+    const u = await Usuario.porId(idDeRuta(idTexto, 'id del empleado'));
+    if (!u) throw HttpError.notFound('El empleado no existe');
+    return u;
+}
+
+async function crear(datos, ctx) {
+    const d = datos || {};
+    const nuevo = { nombre: texto(d.nombre), correo: texto(d.correo).toLowerCase(), rol: d.rol || 'recepcionista' };
+    const v = new Validador();
+    if (nuevo.nombre.length < 3 || nuevo.nombre.length > 100) v.error('nombre', 'El nombre debe tener entre 3 y 100 caracteres');
+    if (!esCorreo(nuevo.correo)) v.error('correo', 'Ingrese un correo válido');
+    if (!ROLES.includes(nuevo.rol)) v.error('rol', `El rol debe ser: ${ROLES.join(' o ')}`);
+    if (!claveValida(d.contrasena)) v.error('contrasena', MSG_CLAVE);
+    v.verificar('Revise los datos del empleado');
+
+    const passwordHash = await bcrypt.hash(d.contrasena, COSTO_BCRYPT);
+    const id = await transaccion(async (conn) => {
+        if (await Usuario.porCorreoConHash(nuevo.correo, conn)) throw HttpError.conflict('El correo ya está registrado');
+        const nuevoId = await Usuario.crear(conn, { ...nuevo, passwordHash });
+        await auditoria.registrar(conn, ctx, {
+            accion: 'crear', entidad: 'usuario', entidadId: nuevoId,
+            descripcion: `Se registró al empleado ${nuevo.nombre} (${nuevo.rol})`, detalle: { correo: nuevo.correo, rol: nuevo.rol },
+        });
+        return nuevoId;
+    });
+    return Usuario.porId(id);
+}
+
+//actualiza campos enviados
+async function actualizar(idTexto, datos, ctx) {
+    const id = idDeRuta(idTexto, 'id del empleado');
+    const d = datos || {};
+    const cambios = {};
+    const v = new Validador();
+    if (d.nombre !== undefined) {
+        cambios.nombre = texto(d.nombre);
+        if (cambios.nombre.length < 3 || cambios.nombre.length > 100) v.error('nombre', 'El nombre debe tener entre 3 y 100 caracteres');
+    }
+    if (d.correo !== undefined) {
+        cambios.correo = texto(d.correo).toLowerCase();
+        if (!esCorreo(cambios.correo)) v.error('correo', 'Ingrese un correo válido');
+    }
+    if (d.rol !== undefined) {
+        cambios.rol = d.rol;
+        if (!ROLES.includes(d.rol)) v.error('rol', `El rol debe ser: ${ROLES.join(' o ')}`);
+    }
+    if (d.activo !== undefined) {
+        if (typeof d.activo !== 'boolean') v.error('activo', 'El campo activo debe ser true o false');
+        cambios.activo = d.activo ? 1 : 0;
+    }
+    if (d.contrasena !== undefined && !claveValida(d.contrasena)) v.error('contrasena', MSG_CLAVE);
+    if (Object.keys(cambios).length === 0 && d.contrasena === undefined) {
+        v.error('body', 'Envíe al menos un campo: nombre, correo, rol, activo o contrasena');
+    }
+    v.verificar('Revise los datos del empleado');
+
+    //proteger al propio admin
+    if (id === ctx.usuario.id && (cambios.rol === 'recepcionista' || cambios.activo === 0)) {
+        throw HttpError.conflict('No puede quitarse el rol de administrador ni desactivar su propia cuenta');
+    }
+    if (d.contrasena !== undefined) cambios.passwordHash = await bcrypt.hash(d.contrasena, COSTO_BCRYPT);
+
+    await transaccion(async (conn) => {
+        const actual = await Usuario.porId(id, conn);
+        if (!actual) throw HttpError.notFound('El empleado no existe');
+        if (cambios.correo && cambios.correo !== actual.correo && await Usuario.porCorreoConHash(cambios.correo, conn)) {
+            throw HttpError.conflict('El correo ya está registrado');
+        }
+        await Usuario.actualizar(conn, id, cambios);
+        if (actual.rol === 'admin' && await Usuario.contarAdminsActivos(conn) === 0) {
+            throw HttpError.conflict('Debe quedar al menos un administrador activo');
+        }
+        const { passwordHash, ...visibles } = cambios;
+        await auditoria.registrar(conn, ctx, {
+            accion: 'editar', entidad: 'usuario', entidadId: id, descripcion: `Se editó al empleado ${actual.nombre}`,
+            detalle: { cambios: visibles, cambioContrasena: !!passwordHash },
+        });
+    });
+    //cerrar sus conexiones
+    if (cambios.activo === 0) realtime.desconectarUsuario(id);
+    return Usuario.porId(id);
+}
+
+//borrado definitivo
+async function eliminar(idTexto, ctx) {
+    const id = idDeRuta(idTexto, 'id del empleado');
+    if (id === ctx.usuario.id) throw HttpError.conflict('No puede eliminar su propia cuenta');
+
+    const eliminado = await transaccion(async (conn) => {
+        const actual = await Usuario.porId(id, conn);
+        if (!actual) throw HttpError.notFound('El empleado no existe');
+        //sus reservas quedan sin usuario
+        await Usuario.eliminar(conn, id);
+        if (actual.rol === 'admin' && await Usuario.contarAdminsActivos(conn) === 0) {
+            throw HttpError.conflict('Debe quedar al menos un administrador activo');
+        }
+        await auditoria.registrar(conn, ctx, {
+            accion: 'eliminar', entidad: 'usuario', entidadId: id,
+            descripcion: `Se eliminó al empleado ${actual.nombre} (${actual.rol})`, detalle: { correo: actual.correo, rol: actual.rol },
+        });
+        return actual;
+    });
+    realtime.desconectarUsuario(id);
+    return eliminado;
+}
+
+module.exports = { ROLES, listar, obtener, crear, actualizar, eliminar };
