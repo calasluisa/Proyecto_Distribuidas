@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api } from '../api';
 
 //inicio de sesion
-export default function Login({ alEntrar, aviso, volver }) {
+export default function Login({ alEntrar, aviso, volver, oauthProcesando = false }) {
   const [correo, setCorreo] = useState('');
   const [contrasena, setContrasena] = useState('');
   const [error, setError] = useState('');
@@ -36,6 +36,11 @@ export default function Login({ alEntrar, aviso, volver }) {
         <button type="submit" className="boton boton--principal" disabled={enviando || !correo || !contrasena}>
           {enviando ? 'Verificando…' : 'Entrar al panel'}
         </button>
+        <div className="login__separador">o</div>
+        <a className="boton boton--google" href="/api/auth/google" aria-disabled={oauthProcesando}>
+          <span className="login__google-logo" aria-hidden="true">G</span>
+          {oauthProcesando ? 'Verificando cuenta de Google…' : 'Continuar con Google'}
+        </a>
         <button type="button" className="boton boton--texto" onClick={volver}>Volver al inicio</button>
       </form>
     </main>

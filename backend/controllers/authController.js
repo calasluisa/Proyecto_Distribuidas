@@ -1,4 +1,6 @@
 const authService = require('../services/authService');
+const googleOAuth = require('../services/googleOAuth');
+const HttpError = require('../utils/HttpError');
 const contexto = require('../utils/contexto');
 
 //POST /api/auth/login
@@ -12,4 +14,38 @@ function perfil(req, res) {
     res.json(req.usuario);
 }
 
-module.exports = { login, perfil };
+function iniciarGoogle(req, res, next) {
+    try {
+        res.redirect(googleOAuth.iniciar(req, res));
+    } catch (err) {
+        next(err);
+    }
+}
+
+async function callbackGoogle(req, res, next) {
+    try {
+        const verifier = googleOAuth.validarEstado(req, res, req.query.state);
+        if (req.query.error) {
+            return res.redirect(googleOAuth.redireccionFrontend({ error: 'cancelled' }));
+        }
+        if (typeof req.query.code !== 'string' || !req.query.code) {
+            throw HttpError.badRequest('Google no devolvió un código de autenticación.');
+        }
+
+        const perfilGoogle = await googleOAuth.obtenerPerfil(req.query.code, verifier);
+        const sesion = await authService.loginGoogle(perfilGoogle, contexto(req));
+        const ticket = authService.crearTicketGoogle(sesion);
+        return res.redirect(googleOAuth.redireccionFrontend({ ticket }));
+    } catch (err) {
+        if (err instanceof HttpError) {
+            return res.redirect(googleOAuth.redireccionFrontend({ error: 'failed' }));
+        }
+        return next(err);
+    }
+}
+
+function intercambiarTicketGoogle(req, res) {
+    res.json(authService.consumirTicketGoogle(req.body && req.body.ticket));
+}
+
+module.exports = { login, perfil, iniciarGoogle, callbackGoogle, intercambiarTicketGoogle };

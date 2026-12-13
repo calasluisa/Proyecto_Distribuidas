@@ -28,7 +28,8 @@ function clasificar(err) {
 //manejador central de errores
 function errorHandler(err, req, res, next) {
     const { status, message, detalles } = clasificar(err);
-    const contexto = { requestId: req.id, metodo: req.method, url: req.originalUrl, usuario: req.usuario && req.usuario.correo, status };
+    const ruta = req.path === '/auth/google/callback' ? req.path : req.originalUrl;
+    const contexto = { requestId: req.id, metodo: req.method, url: ruta, usuario: req.usuario && req.usuario.correo, status };
 
     //4xx warn, 5xx error
     if (status >= 500) logger.error(err.message, { ...contexto, stack: err.stack, codigo: err.code });
@@ -39,7 +40,7 @@ function errorHandler(err, req, res, next) {
         error: TEXTOS[status] || 'Error',
         message,
         ...(detalles ? { detalles } : {}),
-        path: req.originalUrl,
+        path: ruta,
         requestId: req.id,
         timestamp: new Date().toISOString(),
     });

@@ -5,6 +5,7 @@ const cors = require('cors');
 const requestId = require('./middleware/requestId');
 const morganMiddleware = require('./logger/morganMiddleware');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
+const authController = require('./controllers/authController');
 const rutas = require('./routes');
 
 const app = express();
@@ -16,6 +17,8 @@ app.use(cors());
 app.use(requestId);
 app.use(morganMiddleware);
 app.use(express.json({ limit: '100kb' }));
+
+app.get('/auth/google/callback', authController.callbackGoogle);
 
 //API REST
 app.use('/api', rutas);

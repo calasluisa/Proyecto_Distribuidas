@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useHotel } from './hooks/useHotel';
-import { leerSesion, guardarSesion, EVENTO_SESION_EXPIRADA } from './api';
+import { api, leerSesion, guardarSesion, EVENTO_SESION_EXPIRADA } from './api';
 import Inicio from './components/Inicio';
 import Login from './components/Login';
 import Header from './components/Header';
@@ -17,6 +17,39 @@ export default function App() {
   const [sesion, setSesion] = useState(leerSesion);
   const [pantalla, setPantalla] = useState('inicio');
   const [avisoLogin, setAvisoLogin] = useState('');
+  const [oauthProcesando, setOauthProcesando] = useState(false);
+  const callbackGoogleProcesado = useRef(false);
+
+  useEffect(() => {
+    if (callbackGoogleProcesado.current) return;
+    const parametros = new URLSearchParams(window.location.hash.slice(1));
+    const ticket = parametros.get('google_ticket');
+    const errorGoogle = parametros.get('google_error');
+    if (!ticket && !errorGoogle) return;
+
+    callbackGoogleProcesado.current = true;
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`);
+    setPantalla('login');
+    if (errorGoogle) {
+      setAvisoLogin(errorGoogle === 'cancelled'
+        ? 'Se canceló el inicio de sesión con Google.'
+        : 'No se pudo iniciar sesión con Google. Intenta de nuevo.');
+      return;
+    }
+
+    setOauthProcesando(true);
+    api('/auth/google/intercambiar', { metodo: 'POST', cuerpo: { ticket } }).then((resultado) => {
+      setOauthProcesando(false);
+      if (!resultado.ok) {
+        setAvisoLogin(resultado.error);
+        return;
+      }
+      const datos = { token: resultado.token, usuario: resultado.usuario };
+      guardarSesion(datos);
+      setAvisoLogin('');
+      setSesion(datos);
+    });
+  }, []);
 
   //con motivo va al login
   const cerrarSesion = useCallback((motivo = '') => {
@@ -41,7 +74,8 @@ export default function App() {
 
   if (!sesion) {
     if (pantalla === 'inicio') return <Inicio alEntrar={() => setPantalla('login')} />;
-    return <Login alEntrar={iniciarSesion} aviso={avisoLogin} volver={() => { setAvisoLogin(''); setPantalla('inicio'); }} />;
+    return <Login alEntrar={iniciarSesion} aviso={avisoLogin} oauthProcesando={oauthProcesando}
+      volver={() => { setAvisoLogin(''); setPantalla('inicio'); }} />;
   }
   return <Panel sesion={sesion} cerrarSesion={cerrarSesion} />;
 }

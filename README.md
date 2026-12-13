@@ -66,7 +66,13 @@ npm start            # http://localhost:3000  (API en /api, consola TCP en el pu
 ```
 
 La configuración está en `backend/.env` (modelo en `.env.example`): datos de MySQL, `JWT_SECRET`, `JWT_EXPIRA` (8h),
-`LOG_LEVEL` y `DEMORA_TX_MS` (solo para la demo, ver abajo). `.env` está en `.gitignore`: no se sube a GitHub.
+credenciales de Google OAuth 2.0, `LOG_LEVEL` y `DEMORA_TX_MS` (solo para la demo, ver abajo). `.env` está en `.gitignore`:
+no se sube a GitHub.
+
+Para Google, configura `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`. En Google Cloud Console agrega
+`http://localhost:3000/auth/google/callback` como URI de redirección autorizada. En desarrollo usa
+`FRONTEND_URL=http://localhost:5173`; para servir el frontend compilado desde el backend, usa
+`FRONTEND_URL=http://localhost:3000`.
 
 ## 3. Frontend
 
@@ -81,27 +87,32 @@ La configuración está en `backend/.env` (modelo en `.env.example`): datos de M
 | ana@hotelsync.com | Recep123* | recepcionista |
 | carla@hotelsync.com | Recep123* | recepcionista |
 
-No hay registro público: **solo el administrador crea las cuentas** (Administración > Empleados) y se las entrega a cada
-empleado. Ahí mismo puede editarlas, desactivarlas (reversible) o eliminarlas (definitivo; sus reservas se conservan con su
-nombre). Para generar un hash a mano: `cd backend && npm run hash -- "MiClave"`.
+No hay registro público por formulario: el administrador puede crear las cuentas en Administración > Empleados. También se
+puede iniciar sesión con Google; el primer acceso con un correo verificado crea una cuenta de recepcionista cuyo nombre es la
+parte anterior a `@`. Las cuentas creadas con Google usan una contraseña aleatoria que no se muestra ni se puede usar como
+contraseña predecible; se autentican con Google. El administrador puede editar, desactivar o eliminar estas cuentas.
+Para generar un hash a mano: `cd backend && npm run hash -- "MiClave"`.
 
 ## Flujo de pantallas
 
 1. **Inicio (público):** muestra cuántas habitaciones hay disponibles hoy, en total y por tipo, sin datos de clientes. Se
    actualiza en tiempo real por el canal público de Socket.io `/publico`, que no pide token.
-2. **Iniciar sesión:** correo y contraseña.
+2. **Iniciar sesión:** correo y contraseña, o continuar con Google.
 3. **Menú según el rol:** el administrador entra a *Administración* (y puede pasar a *Recepción*); el recepcionista entra al
    panel de recepción.
 
 ## 5. API REST
 
-Todas las rutas (menos `/api/salud` y `/api/auth/login`) piden `Authorization: Bearer <token>`.
+Todas las rutas (menos las rutas públicas de salud, autenticación e inicio OAuth) piden `Authorization: Bearer <token>`.
 
 | Método y ruta | Rol | Qué hace |
 |---|---|---|
 | `GET /api/salud` | público | estado del servicio y de la base |
 | `GET /api/publico/disponibilidad` | público | conteo de disponibles hoy, total y por tipo |
 | `POST /api/auth/login` | público | `{ correo, contrasena }` -> `{ token, usuario }` |
+| `GET /api/auth/google` | público | inicia OAuth 2.0 con Google |
+| `GET /auth/google/callback` | público | callback de Google; valida la identidad y crea una cuenta de recepcionista si no existe |
+| `POST /api/auth/google/intercambiar` | público | intercambia un ticket de un solo uso por `{ token, usuario }` |
 | `GET /api/auth/perfil` | cualquiera | datos del usuario del token |
 | `GET /api/habitaciones?piso=&tipoId=&estado=` | cualquiera | habitaciones con su estado de hoy |
 | `GET /api/habitaciones/disponibles?entrada=&salida=` | cualquiera | libres en un rango de fechas |
