@@ -144,6 +144,7 @@ Todas las rutas (menos las rutas públicas de salud, autenticación e inicio OAu
 | `PATCH /api/reservas/:id/cancelar` | cliente (propia), admin, recepcionista | `{ motivo? }` |
 | `GET /api/clientes?q=`, `GET /api/clientes/:id` | admin, recepcionista | búsqueda y detalle de clientes |
 | `POST /api/clientes`, `PUT /api/clientes/:id` | admin, recepcionista | alta y edición (la cédula no se cambia) |
+| `DELETE /api/clientes/:id` | admin | elimina ficha y cuenta en línea si no tiene reservas; conserva el historial |
 | `GET/POST /api/usuarios`, `GET/PUT /api/usuarios/:id` | admin | listar, crear, editar, activar o desactivar (`{ activo }`) |
 | `DELETE /api/usuarios/:id` | admin | elimina cuentas de recepción o clientes; las cuentas admin no se pueden eliminar |
 | `GET /api/admin/estadisticas` | admin | contadores, ocupación e ingresos |

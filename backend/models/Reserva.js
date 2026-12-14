@@ -29,6 +29,13 @@ async function porId(id, db = pool) {
     return filas[0] ? (await conHabitaciones(filas, db))[0] : null;
 }
 
+//bloquea cualquier historial al preparar el borrado de su cliente
+async function bloquearPorCliente(clienteId, db) {
+    const [filas] = await db.query(
+        'SELECT id FROM reservas WHERE cliente_id = ? LIMIT 1 FOR UPDATE', [clienteId]);
+    return filas[0] || null;
+}
+
 //listado con filtros opcionales
 async function listar({ estado, desde, hasta, clienteId, habitacionId, correo, limite = 200 } = {}, db = pool) {
     const condiciones = [];
@@ -132,6 +139,6 @@ async function ingresos(db = pool) {
 }
 
 module.exports = {
-    porId, listar, vigentes, actuales, activaDeHoy, enCurso, idsHabitaciones,
+    porId, listar, bloquearPorCliente, vigentes, actuales, activaDeHoy, enCurso, idsHabitaciones,
     buscarSolapamiento, bloquear, crear, agregarHabitacion, cambiarEstado, ingresos,
 };

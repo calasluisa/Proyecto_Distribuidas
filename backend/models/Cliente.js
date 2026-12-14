@@ -63,4 +63,8 @@ async function actualizarTelefono(db, id, telefono) {
     await db.query('UPDATE clientes SET telefono = ? WHERE id = ?', [telefono, id]);
 }
 
-module.exports = { listar, porId, porCedula, porCorreo, bloquear, crear, actualizar, actualizarTelefono };
+async function eliminar(db, id) {
+    await db.query('DELETE FROM clientes WHERE id = ?', [id]);
+}
+
+module.exports = { listar, porId, porCedula, porCorreo, bloquear, crear, actualizar, actualizarTelefono, eliminar };

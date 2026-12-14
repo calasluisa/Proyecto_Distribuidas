@@ -74,6 +74,18 @@ export default function Clientes({ avisar, usuario, version }) {
     abrir(elegido.id);
   }
 
+  async function eliminar() {
+    if (!esAdmin || elegido.reservas.length > 0) return;
+    const cuenta = elegido.vinculado ? '\nTambién se eliminará su cuenta en línea.' : '';
+    if (!window.confirm(`¿Eliminar definitivamente la ficha de ${elegido.nombre}?${cuenta}\nEsta acción no se puede deshacer.`)) return;
+    const r = await api(`/clientes/${elegido.id}`, { metodo: 'DELETE' });
+    if (!r.ok) return avisar(r.error, 'error');
+    avisar(r.message || 'Cliente eliminado.');
+    setElegido(null);
+    cancelarEdicion();
+    setRecarga((n) => n + 1);
+  }
+
   const campo = (nombre) => (e) => setForm({ ...form, [nombre]: nombre === 'cedula' ? e.target.value.replace(/\D/g, '') : e.target.value });
 
   return (
@@ -86,12 +98,13 @@ export default function Clientes({ avisar, usuario, version }) {
         </label>
         <div className="tabla-envoltura">
           <table className="tabla">
-            <thead><tr><th>Cédula</th><th>Nombre</th><th>Correo</th><th>Teléfono</th><th>Reservas</th></tr></thead>
+            <thead><tr><th>Cédula</th><th>Nombre</th><th>Cuenta</th><th>Correo</th><th>Teléfono</th><th>Reservas</th></tr></thead>
             <tbody>
               {lista.map((c) => (
                 <tr key={c.id} className={`tabla__fila-clic ${elegido && elegido.id === c.id ? 'tabla__elegida' : ''}`} onClick={() => abrir(c.id)}>
                   <td>{c.cedula}</td>
-                  <td>{c.nombre}{c.vinculado && <span className="insignia insignia--en_curso">{etiquetaCuenta(c.cuenta)}</span>}</td>
+                  <td>{c.nombre}</td>
+                  <td>{c.vinculado ? <span className="insignia insignia--en_curso">{etiquetaCuenta(c.cuenta)}</span> : <span className="tabla__nota">Sin cuenta</span>}</td>
                   <td>{c.correo}</td>
                   <td>{c.telefono || '-'}</td>
                   <td>{c.reservas}</td>
@@ -116,7 +129,13 @@ export default function Clientes({ avisar, usuario, version }) {
             </dl>
             <div className="formulario__botones">
               <button type="button" className="boton boton--suave" onClick={editar}>Editar datos</button>
+              {esAdmin && <button type="button" className="boton boton--peligro"
+                disabled={elegido.reservas.length > 0} onClick={eliminar}
+                title={elegido.reservas.length > 0 ? 'No se elimina para conservar el historial de reservas.' : undefined}>
+                Eliminar cliente
+              </button>}
             </div>
+            {esAdmin && elegido.reservas.length > 0 && <p className="mensaje">No se puede eliminar: este cliente tiene reservas en su historial.</p>}
             <h3 className="subtitulo">Historial de reservas</h3>
             {elegido.reservas.length === 0 ? <p className="bloque__vacio">Sin reservas.</p> : (
               <ul className="historial">

@@ -21,4 +21,9 @@ async function actualizar(req, res) {
     res.json(await clienteService.actualizar(req.params.id, req.body, contexto(req)));
 }
 
-module.exports = { listar, obtener, crear, actualizar };
+//DELETE /api/clientes/:id
+async function eliminar(req, res) {
+    res.json(await clienteService.eliminar(req.params.id, contexto(req)));
+}
+
+module.exports = { listar, obtener, crear, actualizar, eliminar };

@@ -1,6 +1,7 @@
 const { pool, transaccion } = require('../config/db');
 const Cliente = require('../models/Cliente');
 const Reserva = require('../models/Reserva');
+const Usuario = require('../models/Usuario');
 const auditoria = require('./auditoriaService');
 const realtime = require('./realtime');
 const HttpError = require('../utils/HttpError');
@@ -122,6 +123,43 @@ async function actualizar(idTexto, datos, ctx) {
     return Cliente.porId(id);
 }
 
+//borrado de una ficha sin historial de reservas; solo admins
+async function eliminar(idTexto, ctx) {
+    const id = idDeRuta(idTexto, 'id del cliente');
+    if (ctx.usuario.rol !== 'admin') throw HttpError.forbidden();
+
+    const resultado = await transaccion(async (conn) => {
+        await Cliente.bloquear(conn, id);
+        const actual = await Cliente.porId(id, conn);
+        if (!actual) throw HttpError.notFound(`El cliente ${id} no existe`);
+        if (await Reserva.bloquearPorCliente(id, conn)) {
+            throw HttpError.conflict(
+                'No se puede eliminar un cliente con historial de reservas; conserva sus registros para la trazabilidad.',
+                { codigo: 'CLIENTE_CON_HISTORIAL' },
+            );
+        }
+
+        const cuenta = await Usuario.porCorreoConHash(actual.correo, conn);
+        const cuentaCliente = cuenta && cuenta.rol === 'cliente' ? cuenta : null;
+        if (cuentaCliente) await Usuario.eliminar(conn, cuentaCliente.id);
+        await Cliente.eliminar(conn, id);
+        await auditoria.registrar(conn, ctx, {
+            accion: 'eliminar', entidad: 'cliente', entidadId: id,
+            descripcion: `Se eliminó la ficha del cliente ${actual.nombre}`,
+            detalle: { cedula: actual.cedula, correo: actual.correo, cuentaEnLineaEliminada: !!cuentaCliente },
+        });
+        return {
+            cliente: actual,
+            cuentaEliminada: !!cuentaCliente,
+            cuentaUsuarioId: cuentaCliente ? cuentaCliente.id : null,
+        };
+    });
+
+    if (resultado.cuentaUsuarioId) realtime.desconectarUsuario(resultado.cuentaUsuarioId);
+    realtime.emitir('catalogo-cambiado', {});
+    return { message: `Cliente ${resultado.cliente.nombre} eliminado`, cuentaEliminada: resultado.cuentaEliminada };
+}
+
 //perfil del cliente Google
 async function perfil(usuario) {
     return Cliente.porCorreo(usuario.correo);
@@ -154,4 +192,4 @@ async function actualizarPerfil(datos, ctx) {
     return Cliente.porId(actual.id, pool);
 }
 
-module.exports = { listar, obtener, crear, actualizar, perfil, actualizarPerfil, normalizar };
+module.exports = { listar, obtener, crear, actualizar, eliminar, perfil, actualizarPerfil, normalizar };
