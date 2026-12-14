@@ -94,17 +94,20 @@ async function actualizar(idTexto, datos, ctx) {
     if (d.contrasena !== undefined) cambios.passwordHash = await bcrypt.hash(d.contrasena, COSTO_BCRYPT);
 
     await transaccion(async (conn) => {
+        const adminsActivos = await Usuario.bloquearAdminsActivos(conn);
         const actual = await Usuario.porId(id, conn);
         if (!actual) throw HttpError.notFound('El usuario no existe');
+        const pierdeAdmin = actual.rol === 'admin' && actual.activo
+            && ((cambios.rol !== undefined && cambios.rol !== 'admin') || cambios.activo === 0);
+        if (pierdeAdmin && adminsActivos.length <= 1) {
+            throw HttpError.conflict('No puede quitarse el rol o desactivar al único administrador activo');
+        }
         if (cambios.correo && cambios.correo !== actual.correo) {
             const otro = await Usuario.porCorreoConHash(cambios.correo, conn);
             if (otro && otro.rol === 'cliente') throw HttpError.conflict('Ese correo pertenece a una cuenta de cliente');
             if (otro) throw HttpError.conflict('El correo ya está registrado');
         }
         await Usuario.actualizar(conn, id, cambios);
-        if (actual.rol === 'admin' && await Usuario.contarAdminsActivos(conn) === 0) {
-            throw HttpError.conflict('Debe quedar al menos un administrador activo');
-        }
         const { passwordHash, ...visibles } = cambios;
         await auditoria.registrar(conn, ctx, {
             accion: 'editar', entidad: 'usuario', entidadId: id, descripcion: `Se editó al usuario ${actual.nombre}`,
@@ -122,13 +125,12 @@ async function eliminar(idTexto, ctx) {
     if (id === ctx.usuario.id) throw HttpError.conflict('No puede eliminar su propia cuenta');
 
     const eliminado = await transaccion(async (conn) => {
+        await Usuario.bloquearAdminsActivos(conn);
         const actual = await Usuario.porId(id, conn);
         if (!actual) throw HttpError.notFound('El usuario no existe');
+        if (actual.rol === 'admin') throw HttpError.conflict('No se puede eliminar una cuenta de administrador');
         //sus reservas quedan sin usuario
         await Usuario.eliminar(conn, id);
-        if (actual.rol === 'admin' && await Usuario.contarAdminsActivos(conn) === 0) {
-            throw HttpError.conflict('Debe quedar al menos un administrador activo');
-        }
         await auditoria.registrar(conn, ctx, {
             accion: 'eliminar', entidad: 'usuario', entidadId: id,
             descripcion: `Se eliminó al usuario ${actual.nombre} (${actual.rol})`, detalle: { correo: actual.correo, rol: actual.rol },

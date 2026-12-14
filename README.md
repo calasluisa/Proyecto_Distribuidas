@@ -145,7 +145,7 @@ Todas las rutas (menos las rutas públicas de salud, autenticación e inicio OAu
 | `GET /api/clientes?q=`, `GET /api/clientes/:id` | admin, recepcionista | búsqueda y detalle de clientes |
 | `POST /api/clientes`, `PUT /api/clientes/:id` | admin, recepcionista | alta y edición (la cédula no se cambia) |
 | `GET/POST /api/usuarios`, `GET/PUT /api/usuarios/:id` | admin | listar, crear, editar, activar o desactivar (`{ activo }`) |
-| `DELETE /api/usuarios/:id` | admin | elimina una cuenta (no la propia ni el último admin) |
+| `DELETE /api/usuarios/:id` | admin | elimina cuentas de recepción o clientes; las cuentas admin no se pueden eliminar |
 | `GET /api/admin/estadisticas` | admin | contadores, ocupación e ingresos |
 | `GET /api/admin/auditoria?entidad=&entidadId=&accion=&usuarioId=&desde=&hasta=` | admin | registro de auditoría |
 | `GET /api/admin/auditoria/acciones` | admin | acciones registradas (para el filtro) |

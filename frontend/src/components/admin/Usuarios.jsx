@@ -93,7 +93,7 @@ function Personal({ avisar, usuario }) {
       <section className="bloque">
         <h2 className="bloque__titulo">
           Personal <span className="bloque__cuenta">{lista.length}</span>
-          <Info texto="Administradores y recepcionistas. Entran por el acceso del personal, solo con correo y contraseña. Desactivar bloquea el acceso y se puede revertir; eliminar borra la cuenta." />
+          <Info texto="Administradores y recepcionistas. Entran por el acceso del personal, solo con correo y contraseña. Las cuentas de administrador no se pueden eliminar; debe quedar al menos una activa." />
         </h2>
         <div className="tabla-envoltura">
           <table className="tabla">
@@ -115,7 +115,7 @@ function Personal({ avisar, usuario }) {
                           <button type="button" className="boton boton--texto" onClick={() => cambiarActivo(cuenta)}>
                             {cuenta.activo ? 'Desactivar' : 'Activar'}
                           </button>
-                          <button type="button" className="boton boton--texto boton--peligro" onClick={() => eliminar(cuenta)}>Eliminar</button>
+                          {cuenta.rol !== 'admin' && <button type="button" className="boton boton--texto boton--peligro" onClick={() => eliminar(cuenta)}>Eliminar</button>}
                         </>
                       )}
                     </td>

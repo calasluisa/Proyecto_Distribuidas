@@ -93,7 +93,14 @@ async function contarAdminsActivos(db = pool) {
     return filas[0].n;
 }
 
+//serializa cambios de administradores dentro de una transaccion
+async function bloquearAdminsActivos(db) {
+    const [filas] = await db.query(
+        "SELECT id FROM usuarios WHERE rol = 'admin' AND activo = 1 ORDER BY id FOR UPDATE");
+    return filas.map((fila) => fila.id);
+}
+
 module.exports = {
     listar, listarPersonal, listarClientes, porId, porCorreoConHash, hashDe, usoGoogle,
-    crear, actualizar, eliminar, contarAdminsActivos,
+    crear, actualizar, eliminar, contarAdminsActivos, bloquearAdminsActivos,
 };
