@@ -53,6 +53,44 @@ Navegador (React) --REST + JWT--> routes -> controllers -> services -> models ->
         +---- Socket.io (JWT) <---- realtime.emitir() <-------+----> consola TCP
 ```
 
+## Ejecutar con Docker (recomendado)
+
+Levanta MySQL y el backend (con el frontend ya compilado) con un solo comando, sin instalar MySQL ni Node.
+
+1. Instalar **Docker Desktop** (en Windows, con WSL2). Conviene que el proyecto no esté dentro de OneDrive.
+2. En la raíz del proyecto, copiar `.env.docker.example` como `.env` y cambiar las claves (`MYSQL_ROOT_PASSWORD`,
+   `DB_PASSWORD`, `JWT_SECRET`; Google es opcional). Este `.env` de la raíz es solo para Docker y no se sube a Git.
+3. Levantar todo:
+   ```
+   docker compose up -d --build
+   ```
+   La primera vez MySQL carga `schema.sql` y `seed.sql` (tarda unos segundos). El backend espera a que la base esté lista.
+4. Abrir **http://localhost:3000**. Los usuarios de prueba son los de la sección 4.
+
+| Acción | Comando |
+|---|---|
+| Ver el estado (`healthy`) | `docker compose ps` |
+| Ver los logs del backend | `docker compose logs -f backend` |
+| Detener (conserva los datos) | `docker compose down` |
+| Reiniciar la base desde cero | `docker compose down -v` y luego `docker compose up -d` |
+| Reconstruir tras cambiar código | `docker compose up -d --build` |
+| Entrar a MySQL desde Workbench | `127.0.0.1`, puerto **3307**, usuario `hotelsync` y la clave de `.env` |
+| Pruebas (desde la carpeta `backend`) | `npm install` una vez, luego `npm run probar` |
+| Prueba UDP (dentro del contenedor) | `docker compose exec backend node pruebas/udp.js` |
+
+Notas:
+- Puertos publicados: **3000** (web, API y Socket.io) y **4000** (consola TCP). MySQL usa el **3307** del equipo para no
+  chocar con un MySQL local, y solo acepta conexiones desde el propio equipo.
+- El servicio **UDP** no se publica: por diseño solo acepta consultas locales (127.0.0.1), así que se usa desde dentro del
+  contenedor. Publicarlo obligaría a quitar esa protección.
+- Los datos de MySQL y la carpeta `backend/logs` se guardan en volúmenes de Docker (`datos_mysql`, `logs_backend`), así que
+  sobreviven a `docker compose down`. El panel de logs del administrador los lee igual que antes.
+- Contenedores con hora de Ecuador (`TZ=America/Guayaquil`), para que los archivos de log se corten a medianoche local.
+- La imagen solo lleva dependencias de producción y corre sin permisos de administrador. Por eso las pruebas se ejecutan
+  desde el equipo y no dentro del contenedor.
+- Para Google OAuth, la URL de retorno sigue siendo `http://localhost:3000/auth/google/callback`.
+- Sin Docker, todo sigue funcionando como antes con las secciones 1 a 3 (`backend/.env` y `npm start`).
+
 ## 1. Base de datos (MySQL Workbench)
 
 `File > Open SQL Script` y ejecutar cada script **completo** con *Query > Execute (All or Selection)* o **Ctrl+Shift+Enter**
@@ -299,7 +337,7 @@ en 0 al terminar.
 
 - Separar `habitaciones`, `reservas` y `notificaciones` en servicios; la capa `services/` ya está aislada para eso.
 - RabbitMQ: `realtime.emitir()` es el punto donde se publicarían los eventos en una cola.
-- Docker con varias instancias y NGINX: `/api/salud` sirve para el chequeo del balanceador, `trust proxy` ya está configurado y
+- Docker ya está listo para una instancia (ver "Ejecutar con Docker"). Falta varias instancias y NGINX: `/api/salud` sirve para el chequeo del balanceador, `trust proxy` ya está configurado y
   el control de concurrencia ya está en la base de datos. El apartado temporal de 60 s y Socket.io necesitarán un almacén
   compartido (por ejemplo, Redis y su adaptador para Socket.io).
 
