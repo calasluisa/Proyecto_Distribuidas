@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { ETIQUETAS_RESERVA, dinero, fechaCorta, numerosHabitaciones, esCedula } from '../utils';
+import { ETIQUETAS_RESERVA, dinero, fechaCorta, numerosHabitaciones, esCedula, etiquetaCuenta } from '../utils';
 
 const CAMPOS = { cedula: 'Cédula', nombre: 'Nombre', correo: 'Correo', telefono: 'Teléfono' };
 
@@ -91,7 +91,7 @@ export default function Clientes({ avisar, usuario, version }) {
               {lista.map((c) => (
                 <tr key={c.id} className={`tabla__fila-clic ${elegido && elegido.id === c.id ? 'tabla__elegida' : ''}`} onClick={() => abrir(c.id)}>
                   <td>{c.cedula}</td>
-                  <td>{c.nombre}{c.vinculado && <span className="insignia insignia--en_curso">Google</span>}</td>
+                  <td>{c.nombre}{c.vinculado && <span className="insignia insignia--en_curso">{etiquetaCuenta(c.cuenta)}</span>}</td>
                   <td>{c.correo}</td>
                   <td>{c.telefono || '-'}</td>
                   <td>{c.reservas}</td>
@@ -111,7 +111,7 @@ export default function Clientes({ avisar, usuario, version }) {
             <h2 className="bloque__titulo">{elegido.nombre}</h2>
             <dl className="ficha-cliente">
               <dt>Cédula</dt><dd>{elegido.cedula}</dd>
-              <dt>Correo</dt><dd>{elegido.correo}{elegido.vinculado && ' (cuenta Google)'}</dd>
+              <dt>Correo</dt><dd>{elegido.correo}{elegido.vinculado && ` (cuenta en línea: ${elegido.cuenta === 'google' ? 'Google' : 'correo'})`}</dd>
               <dt>Teléfono</dt><dd>{elegido.telefono || '-'}</dd>
             </dl>
             <div className="formulario__botones">
@@ -140,7 +140,7 @@ export default function Clientes({ avisar, usuario, version }) {
               <input value={form.nombre} onChange={campo('nombre')} minLength={3} maxLength={100} required /></label>
             <label className="campo"><span>Correo</span>
               <input type="email" value={form.correo} onChange={campo('correo')} maxLength={100} required readOnly={elegido.vinculado} /></label>
-            {elegido.vinculado && <p className="mensaje">El correo está vinculado a su cuenta de Google y no se puede cambiar.</p>}
+            {elegido.vinculado && <p className="mensaje">El correo está vinculado a la cuenta en línea del cliente y no se puede cambiar.</p>}
             <label className="campo"><span>Teléfono</span>
               <input value={form.telefono} onChange={campo('telefono')} inputMode="tel" maxLength={15} /></label>
             {sensible && (

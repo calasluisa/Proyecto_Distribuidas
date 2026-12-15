@@ -94,7 +94,7 @@ async function actualizar(idTexto, datos, ctx) {
         }
         //correo atado a cuenta Google
         if (campos.includes('correo') && actual.vinculado) {
-            throw HttpError.conflict('El correo de este cliente está vinculado a su cuenta de Google y no se puede cambiar');
+            throw HttpError.conflict('El correo está vinculado a la cuenta en línea del cliente y no se puede cambiar');
         }
         if (campos.includes('cedula')) {
             const otro = await Cliente.porCedula(nuevos.cedula, conn);

@@ -1,13 +1,17 @@
 const { pool } = require('../config/db');
 
-//con reservas y cuenta Google
+//cuenta: google, correo o null
 const SELECT_CLIENTE = `
     SELECT c.id, c.cedula, c.nombre, c.correo, c.telefono, c.creado_en AS creadoEn,
            (SELECT COUNT(*) FROM reservas r WHERE r.cliente_id = c.id) AS reservas,
-           EXISTS (SELECT 1 FROM usuarios u WHERE u.correo = c.correo AND u.rol = 'cliente') AS vinculado
+           (SELECT CASE WHEN EXISTS (
+                       SELECT 1 FROM auditoria a WHERE a.entidad = 'usuario' AND a.entidad_id = u.id
+                       AND a.accion IN ('usuario_google_creado', 'login_google'))
+                   THEN 'google' ELSE 'correo' END
+            FROM usuarios u WHERE u.correo = c.correo AND u.rol = 'cliente' LIMIT 1) AS cuenta
     FROM clientes c`;
 
-const normalizar = (c) => (c ? { ...c, vinculado: !!c.vinculado } : null);
+const normalizar = (c) => (c ? { ...c, vinculado: !!c.cuenta } : null);
 
 //buscar cliente
 async function listar(q, db = pool) {

@@ -273,7 +273,9 @@ async function main() {
     comprobar('sí puede cambiar su teléfono', cambiaTel.status === 200 && cambiaTel.body.perfil.telefono === '0991234567', cambiaTel.body.message);
     const recepCorreo = await api(tAna, 'PUT', `/clientes/${conPerfil.body.perfil.id}`, {
         cedula: cedCli, nombre: 'Diego Ríos', correo: 'nuevo@correo.com', telefono: '0991234567' });
-    comprobar('recepción no puede cambiar el correo de una cuenta Google (409)', recepCorreo.status === 409, recepCorreo.status);
+    comprobar('recepción no puede cambiar el correo de una cuenta en línea (409)', recepCorreo.status === 409, recepCorreo.status);
+    const fichaCli = (await api(tAna, 'GET', `/clientes/${conPerfil.body.perfil.id}`)).body;
+    comprobar('un cliente registrado con correo no sale como cuenta Google', fichaCli.cuenta === 'correo' && fichaCli.vinculado === true, fichaCli.cuenta);
     const ajena = await api(tCli, 'GET', '/clientes');
     comprobar('un cliente no accede a la lista de clientes (403)', ajena.status === 403, ajena.status);
     await api(tAdmin, 'DELETE', `/usuarios/${reg.body.usuario.id}`);

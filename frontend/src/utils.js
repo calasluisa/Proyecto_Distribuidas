@@ -56,6 +56,9 @@ export const numerosHabitaciones = (reserva) => (reserva.habitaciones || []).map
 export const incluyeHabitacion = (reserva, habitacionId) => (reserva.habitaciones || []).some((h) => h.id === habitacionId);
 
 //correo parcialmente oculto
+//etiqueta de la cuenta
+export const etiquetaCuenta = (cuenta) => (cuenta === 'google' ? 'Cuenta Google' : 'Cuenta con correo');
+
 export function correoOculto(correo) {
   const [usuario, dominio] = String(correo || '').split('@');
   if (!dominio) return correo || '';

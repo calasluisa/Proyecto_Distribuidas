@@ -140,7 +140,7 @@ Todas las rutas (menos las rutas públicas de salud, autenticación e inicio OAu
 | `POST /api/habitaciones/pisos` | admin | agrega el siguiente piso |
 | `GET /api/reservas?estado=&desde=&hasta=&clienteId=&habitacionId=` | cliente (propias), admin, recepcionista | listado con filtros |
 | `GET /api/reservas/:id` | cliente (propia), admin, recepcionista | detalle con habitaciones, precios y total (factura) |
-| `POST /api/reservas` | autenticado | crea una reserva; para clientes, el servidor usa el correo de su cuenta Google |
+| `POST /api/reservas` | autenticado | crea una reserva; para clientes, el servidor usa el correo de su cuenta |
 | `PATCH /api/reservas/:id/cancelar` | cliente (propia), admin, recepcionista | `{ motivo? }` |
 | `GET /api/clientes?q=`, `GET /api/clientes/:id` | admin, recepcionista | búsqueda y detalle de clientes |
 | `POST /api/clientes`, `PUT /api/clientes/:id` | admin, recepcionista | alta y edición (la cédula no se cambia) |
@@ -316,7 +316,7 @@ en 0 al terminar.
   y `revisar_cambio`), sin tablas nuevas.
 - **Cliente con cuenta de Google:** su primera reserva crea su perfil (cédula y nombre), unido a su cuenta por el correo. Desde
   entonces la cédula y el nombre quedan fijos y solo puede cambiar su teléfono en "Mi perfil" (`GET/PUT /api/perfil`).
-  El correo de un cliente con cuenta de Google no se puede cambiar desde recepción.
+  El correo de un cliente con cuenta en línea (Google o correo) no se puede cambiar desde recepción; la sección Clientes indica el origen de la cuenta.
 - Una reserva confirmada no se edita: solo se cancela si está activa.
 
 ## Reglas de negocio de habitaciones

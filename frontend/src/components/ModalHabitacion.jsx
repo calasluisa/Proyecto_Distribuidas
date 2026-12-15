@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ETIQUETAS, ETIQUETAS_RESERVA, dinero, fechaCorta, noches, sumarDias, incluyeHabitacion, esCedula, correoOculto } from '../utils';
+import { ETIQUETAS, ETIQUETAS_RESERVA, dinero, fechaCorta, noches, sumarDias, incluyeHabitacion, esCedula, correoOculto, etiquetaCuenta } from '../utils';
 import Factura from './Factura';
 
 const ACCIONES_POR_ESTADO = {
@@ -270,7 +270,7 @@ export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSo
               <div className="tarjeta-cliente">
                 <p className="tarjeta-cliente__titulo">Cliente registrado</p>
                 <p className="tarjeta-cliente__nombre">{registrado.nombre}
-                  {registrado.vinculado && <span className="insignia insignia--en_curso">Cuenta Google</span>}</p>
+                  {registrado.vinculado && <span className="insignia insignia--en_curso">{etiquetaCuenta(registrado.cuenta)}</span>}</p>
                 <p>{correoOculto(registrado.correo)} · {registrado.telefono || 'sin teléfono'}</p>
                 <p>{registrado.reservas === 1 ? '1 reserva anterior' : `${registrado.reservas} reservas anteriores`}</p>
                 <div className="tarjeta-cliente__pie">
