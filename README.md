@@ -190,6 +190,7 @@ Todas las rutas (menos las rutas públicas de salud, autenticación e inicio OAu
 | `POST /api/reservas` | autenticado | crea una reserva; para clientes, el servidor usa el correo de su cuenta |
 | `PATCH /api/reservas/:id/cancelar` | cliente (propia), admin, recepcionista | `{ motivo? }` |
 | `GET /api/clientes?q=`, `GET /api/clientes/:id` | admin, recepcionista | búsqueda y detalle de clientes |
+| `GET /api/clientes/para-reserva?q=` | admin, recepcionista | busca fichas de clientes y cuentas en línea aún sin historial para asociarlas a una reserva |
 | `POST /api/clientes`, `PUT /api/clientes/:id` | admin, recepcionista | alta y edición (la cédula no se cambia) |
 | `DELETE /api/clientes/:id` | admin | elimina ficha y cuenta en línea si no tiene reservas; conserva el historial |
 | `GET/POST /api/usuarios`, `GET/PUT /api/usuarios/:id` | admin | listar, crear, editar, activar o desactivar (`{ activo }`) |
@@ -307,6 +308,8 @@ en 0 al terminar.
   y exigencia de la contraseña actual en cambios desde una sesión local.
 - **Google y roles:** `cd backend && npm run probar:google`. Comprueba correos verificados, acceso correcto de admin,
   recepcionistas y clientes, rechazo al elegir el acceso equivocado y conservación de las contraseñas locales existentes.
+- **Selector de clientes para reservas:** `cd backend && npm run probar:selector-reserva`. Comprueba la mezcla de fichas e
+  historiales con cuentas sin ficha y que la asociación respete nombre y rol de la cuenta.
 - **UDP:** `cd backend && npm run probar:udp`. Comprueba que el servicio responda en loopback con conteos agregados y rechace
   mensajes distintos de `DISPONIBILIDAD`.
 - **Postman:** importa `postman/HotelSync_v2.postman_collection.json`. La carpeta de autenticación prueba Ana, Carla, admin y
@@ -354,9 +357,12 @@ en 0 al terminar.
 ## Reglas de negocio de clientes
 
 - La cédula identifica al cliente: 10 dígitos, sin dígito verificador, para poder usar números de ejemplo.
+- **Reservas desde recepción:** se puede registrar un cliente nuevo o buscar por cédula, nombre o correo una ficha existente
+  o una cuenta de cliente aún sin ficha. Al elegir una cuenta sin historial, recepción ingresa la cédula para crear la ficha;
+  el servidor verifica que el correo y el nombre correspondan a una cuenta de cliente antes de vincularla.
 - **Desde una reserva nunca se modifican los datos de un cliente.** Si la cédula ya existe, el formulario muestra la tarjeta
-  "Cliente registrado" con sus datos bloqueados; "No es esta persona" borra la cédula para corregirla. Si se envían datos
-  distintos por la API, el servidor responde 409 `CLIENTE_EXISTENTE` y no guarda nada.
+  "Cliente registrado" con sus datos bloqueados; "Cambiar cliente" permite elegir otra ficha o registrar a otra persona. Si
+  se envían datos distintos por la API, el servidor responde 409 `CLIENTE_EXISTENTE` y no guarda nada.
 - Un correo solo puede pertenecer a un cliente.
 - **Pantalla Clientes** (recepcionista y admin): búsqueda, historial y edición. El correo y el teléfono se editan normalmente.
   Cambiar la **cédula o el nombre** exige un motivo y, si lo hace un recepcionista, se notifica al admin.

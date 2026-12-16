@@ -6,6 +6,7 @@ const router = express.Router();
 router.use(verificarToken, permitirRoles('admin', 'recepcionista'));
 
 router.get('/', c.listar);
+router.get('/para-reserva', c.buscarParaReserva);
 router.get('/:id', c.obtener);
 router.post('/', c.crear);
 router.put('/:id', c.actualizar);

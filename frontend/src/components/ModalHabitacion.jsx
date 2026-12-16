@@ -32,6 +32,12 @@ export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSo
   const [fotoActiva, setFotoActiva] = useState(0);
   const [form, setForm] = useState(() => FORM_VACIO(hoy, usuario, esCliente));
   const [registrado, setRegistrado] = useState(null);
+  const [clienteElegido, setClienteElegido] = useState(null);
+  const [modoCliente, setModoCliente] = useState('nuevo');
+  const [busquedaCliente, setBusquedaCliente] = useState('');
+  const [resultadosCliente, setResultadosCliente] = useState([]);
+  const [busquedaRealizada, setBusquedaRealizada] = useState(false);
+  const [buscandoClientes, setBuscandoClientes] = useState(false);
   const [perfil, setPerfil] = useState(null);
   const cedulaRef = useRef(null);
   const [recibo, setRecibo] = useState(null);
@@ -81,6 +87,11 @@ export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSo
     if (!r.ok) return mostrarError(r);
     setAhora(Date.now());
     setRegistrado(null);
+    setClienteElegido(null);
+    setModoCliente('nuevo');
+    setBusquedaCliente('');
+    setResultadosCliente([]);
+    setBusquedaRealizada(false);
     const vacio = FORM_VACIO(hoy, usuario, esCliente);
     //perfil fijo del cliente
     if (esCliente) {
@@ -120,13 +131,63 @@ export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSo
     if (esCliente || registrado || !esCedula(form.cedula)) return;
     const c = await acciones.buscarCliente(form.cedula);
     if (!c) return;
+    if (clienteElegido?.soloCuenta) {
+      setError('La cédula ya pertenece a un cliente registrado. Busca y selecciona esa ficha para continuar.');
+      return;
+    }
     setRegistrado(c);
+    setClienteElegido(c);
     setForm((f) => ({ ...f, nombre: c.nombre, correo: c.correo, telefono: c.telefono || '' }));
+  }
+
+  function cambiarModoCliente(modo) {
+    setModoCliente(modo);
+    setRegistrado(null);
+    setClienteElegido(null);
+    setBusquedaCliente('');
+    setResultadosCliente([]);
+    setBusquedaRealizada(false);
+    setForm((f) => ({ ...f, cedula: '', nombre: '', correo: '', telefono: '' }));
+    limpiarError();
+  }
+
+  function seleccionarCliente(cliente) {
+    setClienteElegido(cliente);
+    setRegistrado(cliente.soloCuenta ? null : cliente);
+    setForm((f) => ({
+      ...f,
+      cedula: cliente.cedula || '',
+      nombre: cliente.nombre,
+      correo: cliente.correo,
+      telefono: cliente.telefono || '',
+    }));
+    setBusquedaCliente('');
+    setResultadosCliente([]);
+    limpiarError();
+  }
+
+  async function buscarClientesExistentes() {
+    const consulta = busquedaCliente.trim();
+    if (consulta.length < 2) {
+      setError('Escribe al menos 2 caracteres para buscar un cliente.');
+      return;
+    }
+    limpiarError();
+    setBuscandoClientes(true);
+    const r = await acciones.buscarClientesReserva(consulta);
+    setBuscandoClientes(false);
+    if (!r.ok) return mostrarError(r);
+    setResultadosCliente(r.datos);
+    setBusquedaRealizada(true);
   }
 
   //cedula equivocada
   function noEsEstaPersona() {
     setRegistrado(null);
+    setClienteElegido(null);
+    setBusquedaCliente('');
+    setResultadosCliente([]);
+    setBusquedaRealizada(false);
     setForm((f) => ({ ...f, cedula: '', nombre: '', correo: '', telefono: '' }));
     setTimeout(() => cedulaRef.current && cedulaRef.current.focus(), 0);
   }
@@ -279,10 +340,71 @@ export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSo
 
         {paso === 'form' && (
           <form className="formulario" onSubmit={revisar}>
+            {!esCliente && (
+              <section className="cliente-reserva" aria-label="Seleccionar cliente para la reserva">
+                <p className="cliente-reserva__titulo">Cliente de la reserva</p>
+                <div className="cliente-reserva__modos" role="group" aria-label="Modo de selección del cliente">
+                  <button type="button" aria-pressed={modoCliente === 'nuevo'} onClick={() => cambiarModoCliente('nuevo')}>
+                    Registrar nuevo
+                  </button>
+                  <button type="button" aria-pressed={modoCliente === 'buscar'} onClick={() => cambiarModoCliente('buscar')}>
+                    Seleccionar existente
+                  </button>
+                </div>
+                {modoCliente === 'buscar' && !clienteElegido && (
+                  <div className="cliente-reserva__busqueda">
+                    <label className="campo">
+                      <span>Buscar por cédula, nombre o correo</span>
+                      <input value={busquedaCliente} maxLength={100} placeholder="Escribe al menos 2 caracteres"
+                        onChange={(e) => {
+                          setBusquedaCliente(e.target.value);
+                          setResultadosCliente([]);
+                          setBusquedaRealizada(false);
+                        }}
+                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); buscarClientesExistentes(); } }} />
+                    </label>
+                    <button type="button" className="boton boton--suave" onClick={buscarClientesExistentes}
+                      disabled={buscandoClientes || busquedaCliente.trim().length < 2}>
+                      {buscandoClientes ? 'Buscando…' : 'Buscar cliente'}
+                    </button>
+                    {resultadosCliente.length > 0 ? (
+                      <ul className="cliente-reserva__resultados" aria-label="Resultados de clientes">
+                        {resultadosCliente.map((cliente) => {
+                          const clave = cliente.soloCuenta ? `cuenta-${cliente.usuarioId}` : `cliente-${cliente.id}`;
+                          const detalle = cliente.soloCuenta
+                            ? `${cliente.activo ? '' : 'Cuenta desactivada · '}${etiquetaCuenta(cliente.cuenta)} · cuenta sin ficha`
+                            : `${cliente.vinculado ? `${etiquetaCuenta(cliente.cuenta)} · ` : ''}${cliente.reservas === 1 ? '1 reserva anterior' : `${cliente.reservas} reservas anteriores`}`;
+                          return (
+                            <li key={clave}>
+                              <button type="button" className="cliente-reserva__opcion" onClick={() => seleccionarCliente(cliente)}>
+                                <span>{cliente.nombre}</span>
+                                <small>{cliente.correo} · {detalle}</small>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : busquedaRealizada && !buscandoClientes ? (
+                      <p className="cliente-reserva__vacio">No se encontraron clientes con esos datos.</p>
+                    ) : null}
+                  </div>
+                )}
+              </section>
+            )}
+
             <label className="campo"><span>Cédula</span>
               <input ref={cedulaRef} value={form.cedula} onChange={campo('cedula')} onBlur={alSalirDeCedula} inputMode="numeric" pattern="\d{10}"
                 title="10 dígitos" maxLength={10} minLength={10} required autoFocus
                 readOnly={!!registrado || (esCliente && !!perfil)} /></label>
+
+            {clienteElegido?.soloCuenta && !registrado && (
+              <div className="tarjeta-cliente">
+                <p className="tarjeta-cliente__titulo">Cuenta seleccionada · {etiquetaCuenta(clienteElegido.cuenta)}</p>
+                <p>{clienteElegido.nombre} · {correoOculto(clienteElegido.correo)}</p>
+                <p>Ingresa su cédula para crear su ficha de cliente y vincular la reserva.</p>
+                <button type="button" className="boton boton--texto" onClick={noEsEstaPersona}>Cambiar cliente</button>
+              </div>
+            )}
 
             {registrado ? (
               <div className="tarjeta-cliente">
@@ -293,17 +415,18 @@ export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSo
                 <p>{registrado.reservas === 1 ? '1 reserva anterior' : `${registrado.reservas} reservas anteriores`}</p>
                 <div className="tarjeta-cliente__pie">
                   <span>Para corregir sus datos usa la sección Clientes.</span>
-                  <button type="button" className="boton boton--texto boton--peligro" onClick={noEsEstaPersona}>No es esta persona</button>
+                  <button type="button" className="boton boton--texto boton--peligro" onClick={noEsEstaPersona}>Cambiar cliente</button>
                 </div>
               </div>
             ) : (
               <>
                 <label className="campo"><span>Nombre completo</span>
                   <input value={form.nombre} onChange={campo('nombre')} minLength={3} maxLength={100} required
-                    readOnly={esCliente && !!perfil} /></label>
+                    readOnly={(esCliente && !!perfil) || !!clienteElegido} /></label>
                 <div className="formulario__fechas">
                   <label className="campo"><span>{esCliente ? 'Correo de tu cuenta' : 'Correo'}</span>
-                    <input type="email" value={form.correo} onChange={campo('correo')} maxLength={100} required readOnly={esCliente} /></label>
+                    <input type="email" value={form.correo} onChange={campo('correo')} maxLength={100} required
+                      readOnly={esCliente || !!clienteElegido} /></label>
                   <label className="campo"><span>Teléfono (opcional)</span>
                     <input value={form.telefono} onChange={campo('telefono')} inputMode="tel" pattern="\d{7,15}" title="Usa de 7 a 15 dígitos" maxLength={15} /></label>
                 </div>

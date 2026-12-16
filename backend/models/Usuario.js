@@ -37,6 +37,27 @@ async function listarClientes(db = pool) {
     return filas.map((f) => ({ ...normalizar(f), creadoConGoogle: !!f.creadoConGoogle, usaGoogle: !!f.usaGoogle }));
 }
 
+async function buscarClientesSinFicha(q, db = pool) {
+    const patron = `%${q}%`;
+    const [filas] = await db.query(`
+        SELECT u.id, u.nombre, u.correo, u.activo,
+               EXISTS(SELECT 1 FROM auditoria a WHERE a.entidad = 'usuario' AND a.entidad_id = u.id
+                      AND a.accion = 'usuario_google_creado') AS creadoConGoogle,
+               EXISTS(SELECT 1 FROM auditoria a WHERE a.entidad = 'usuario' AND a.entidad_id = u.id
+                      AND a.accion = 'login_google') AS usaGoogle
+        FROM usuarios u
+        WHERE u.rol = 'cliente'
+          AND (u.nombre LIKE ? OR u.correo LIKE ?)
+          AND NOT EXISTS (SELECT 1 FROM clientes c WHERE LOWER(c.correo) = LOWER(u.correo))
+        ORDER BY u.nombre LIMIT 50`, [patron, patron]);
+    return filas.map((f) => ({
+        ...f,
+        activo: !!f.activo,
+        creadoConGoogle: !!f.creadoConGoogle,
+        usaGoogle: !!f.usaGoogle,
+    }));
+}
+
 async function hashDe(id, db = pool) {
     const [filas] = await db.query('SELECT password_hash AS passwordHash FROM usuarios WHERE id = ?', [id]);
     return filas[0] ? filas[0].passwordHash : null;
@@ -101,6 +122,6 @@ async function bloquearAdminsActivos(db) {
 }
 
 module.exports = {
-    listar, listarPersonal, listarClientes, porId, porCorreoConHash, hashDe, usoGoogle,
+    listar, listarPersonal, listarClientes, buscarClientesSinFicha, porId, porCorreoConHash, hashDe, usoGoogle,
     crear, actualizar, eliminar, contarAdminsActivos, bloquearAdminsActivos,
 };

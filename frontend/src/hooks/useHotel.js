@@ -145,6 +145,9 @@ export function useHotel(sesion, alSesionInvalida) {
       const r = await api(`/clientes?cedula=${encodeURIComponent(cedula)}`);
       return r.ok && r.datos.length ? r.datos[0] : null;
     },
+    buscarClientesReserva(q) {
+      return api(`/clientes/para-reserva?q=${encodeURIComponent(q)}`);
+    },
   };
 
   return { estado, destacadas, acciones, miSocketId: socketRef.current ? socketRef.current.id : null };

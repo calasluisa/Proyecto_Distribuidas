@@ -45,6 +45,33 @@ async function listar({ q, cedula } = {}) {
     return Cliente.listar(texto(q));
 }
 
+async function buscarParaReserva(q) {
+    const consulta = texto(q).slice(0, 100);
+    if (consulta.length < 2) throw HttpError.badRequest('Escribe al menos 2 caracteres para buscar clientes');
+
+    const [clientes, cuentas] = await Promise.all([
+        Cliente.listar(consulta),
+        Usuario.buscarClientesSinFicha(consulta),
+    ]);
+    const resultados = [
+        ...clientes.slice(0, 40).map((cliente) => ({ ...cliente, soloCuenta: false })),
+        ...cuentas.map((cuenta) => ({
+            id: null,
+            usuarioId: cuenta.id,
+            cedula: '',
+            nombre: cuenta.nombre,
+            correo: cuenta.correo,
+            telefono: '',
+            reservas: 0,
+            activo: cuenta.activo,
+            cuenta: cuenta.usaGoogle || cuenta.creadoConGoogle ? 'google' : 'correo',
+            vinculado: true,
+            soloCuenta: true,
+        })),
+    ];
+    return resultados.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).slice(0, 50);
+}
+
 //cliente con historial
 async function obtener(idTexto) {
     const id = idDeRuta(idTexto, 'id del cliente');
@@ -192,4 +219,4 @@ async function actualizarPerfil(datos, ctx) {
     return Cliente.porId(actual.id, pool);
 }
 
-module.exports = { listar, obtener, crear, actualizar, eliminar, perfil, actualizarPerfil, normalizar };
+module.exports = { listar, buscarParaReserva, obtener, crear, actualizar, eliminar, perfil, actualizarPerfil, normalizar };

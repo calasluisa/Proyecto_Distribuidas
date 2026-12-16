@@ -1,6 +1,7 @@
 const { transaccion } = require('../config/db');
 const Reserva = require('../models/Reserva');
 const Cliente = require('../models/Cliente');
+const Usuario = require('../models/Usuario');
 const Habitacion = require('../models/Habitacion');
 const lockService = require('./lockService');
 const habitacionService = require('./habitacionService');
@@ -96,6 +97,17 @@ async function resolverCliente(conn, cliente, ctx) {
         const otro = await Cliente.porCorreo(cliente.correo, conn);
         if (otro) {
             throw HttpError.conflict(`El correo ${cliente.correo} ya pertenece al cliente ${otro.nombre}`);
+        }
+        const cuenta = await Usuario.porCorreoConHash(cliente.correo, conn);
+        if (cuenta) {
+            if (cuenta.rol !== 'cliente') {
+                throw HttpError.conflict('El correo pertenece a una cuenta del personal; ingresa el correo del cliente.');
+            }
+            if (normalizar(cuenta.nombre) !== normalizar(cliente.nombre)) {
+                throw HttpError.conflict('El nombre no coincide con la cuenta del cliente seleccionada.');
+            }
+            cliente.nombre = cuenta.nombre;
+            cliente.correo = cuenta.correo;
         }
         return Cliente.crear(conn, cliente);
     }
@@ -236,5 +248,5 @@ async function listar(q = {}, usuario) {
 module.exports = {
     crear, cancelar, obtener, listar,
     listarVigentes: (usuario) => Reserva.vigentes(usuario && usuario.rol === 'cliente' ? usuario.correo : undefined),
-    validar,
+    validar, resolverCliente,
 };

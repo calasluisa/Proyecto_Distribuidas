@@ -11,6 +11,7 @@
     "probar:cuenta": "node pruebas/autenticacionCuenta.js",
     "probar:udp": "node pruebas/udp.js",
     "probar:google": "node pruebas/accesoGoogle.js",
+    "probar:selector-reserva": "node pruebas/seleccionClienteReserva.js",
     "probar:admin": "node pruebas/proteccionAdmin.js",
     "probar:validaciones": "node pruebas/validaciones.js",
     "hash": "node scripts/hash.js"

@@ -239,6 +239,18 @@ code { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-siz
 .modal__cerrar { display: block; margin: 4px 16px 14px auto; }
 .formulario { display: grid; gap: 12px; border-top: 2px solid var(--laton); padding-top: 14px; }
 .formulario--simple { border-top: 0; padding-top: 0; }
+.cliente-reserva { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--linea); border-radius: 8px; background: var(--muro); }
+.cliente-reserva__titulo { font-weight: 600; }
+.cliente-reserva__modos { display: flex; flex-wrap: wrap; gap: 8px; }
+.cliente-reserva__modos button { border: 1px solid var(--linea); border-radius: 7px; padding: 7px 11px; background: var(--papel); color: var(--tinta); cursor: pointer; }
+.cliente-reserva__modos button[aria-pressed='true'] { border-color: var(--nogal); background: var(--nogal); color: #fff; }
+.cliente-reserva__modos button:focus-visible, .cliente-reserva__opcion:focus-visible { outline: 2px solid var(--laton); outline-offset: 2px; }
+.cliente-reserva__busqueda { display: grid; justify-items: start; gap: 8px; }
+.cliente-reserva__resultados { display: grid; gap: 6px; width: 100%; max-height: 210px; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.cliente-reserva__opcion { display: grid; gap: 2px; width: 100%; padding: 8px 10px; border: 1px solid var(--linea); border-radius: 7px; background: var(--papel); color: var(--tinta); text-align: left; cursor: pointer; }
+.cliente-reserva__opcion:hover { border-color: var(--laton); background: #fff; }
+.cliente-reserva__opcion span { font-weight: 600; }
+.cliente-reserva__opcion small, .cliente-reserva__vacio { color: var(--tinta-suave); font-size: 12px; }
 .formulario__tiempo { background: #f6ecd8; border-radius: 8px; padding: 8px 12px; font-size: 14px; }
 .formulario__tiempo strong { font-variant-numeric: tabular-nums; }
 .formulario__fechas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
