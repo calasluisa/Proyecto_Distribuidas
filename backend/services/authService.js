@@ -4,7 +4,6 @@ const jwt = require('jsonwebtoken');
 const { pool, transaccion } = require('../config/db');
 const Usuario = require('../models/Usuario');
 const Cliente = require('../models/Cliente');
-const realtime = require('./realtime');
 const auditoria = require('./auditoriaService');
 const HttpError = require('../utils/HttpError');
 const { Validador, texto, esCorreo } = require('../utils/validar');
@@ -74,7 +73,8 @@ async function login(datos, ctx = {}) {
     return { token: firmar(usuario), usuario: publico(usuario) };
 }
 
-async function loginGoogle(perfil, ctx = {}) {
+async function loginGoogle(perfil, ctx = {}, acceso = 'cliente') {
+    if (!ACCESOS.includes(acceso)) throw HttpError.badRequest('El acceso debe ser cliente o personal.');
     const correo = texto(perfil && perfil.email).toLowerCase();
     const separador = correo.lastIndexOf('@');
     if (!perfil || perfil.email_verified !== true || separador < 1 || separador === correo.length - 1) {
@@ -84,6 +84,7 @@ async function loginGoogle(perfil, ctx = {}) {
     let usuario = await Usuario.porCorreoConHash(correo);
     let creado = false;
     if (!usuario) {
+        if (acceso === 'personal') throw HttpError.forbidden(MENSAJE_ACCESO.personal);
         const passwordHash = await bcrypt.hash(crypto.randomBytes(32).toString('base64url'), 10);
         try {
             await Usuario.crear(pool, {
@@ -103,27 +104,12 @@ async function loginGoogle(perfil, ctx = {}) {
     if (!usuario || !usuario.activo) {
         throw HttpError.unauthorized('La cuenta no existe o está desactivada.');
     }
-    //Google solo para clientes
-    if (usuario.rol !== 'cliente') {
+    if (!esDelAcceso(usuario.rol, acceso)) {
         await auditoria.registrar(pool, ctx, {
             accion: 'login_google_rechazado', entidad: 'usuario', entidadId: usuario.id,
-            descripcion: `Se rechazó Google para la cuenta del personal ${correo}`,
+            descripcion: `Se rechazó Google para ${correo} desde el acceso ${acceso}`,
         });
-        throw HttpError.forbidden('Las cuentas del personal inician sesión con correo y contraseña.');
-    }
-
-    //Google prueba el correo
-    let contrasenaAnulada = false;
-    if (!creado && usuario.contrasenaConfigurada && !await Usuario.usoGoogle(usuario.id)) {
-        const passwordHash = await bcrypt.hash(crypto.randomBytes(32).toString('base64url'), 10);
-        await Usuario.actualizar(pool, usuario.id, { passwordHash, contrasenaConfigurada: 0 });
-        usuario = { ...usuario, passwordHash, contrasenaConfigurada: false };
-        contrasenaAnulada = true;
-        realtime.desconectarUsuario(usuario.id);
-        await auditoria.registrar(pool, { ...ctx, usuario }, {
-            accion: 'reclamar_cuenta', entidad: 'usuario', entidadId: usuario.id,
-            descripcion: `${correo} confirmó su correo con Google; se anuló la contraseña anterior`,
-        });
+        throw HttpError.forbidden(MENSAJE_ACCESO[acceso]);
     }
 
     if (creado) {
@@ -141,7 +127,11 @@ async function loginGoogle(perfil, ctx = {}) {
         descripcion: `${usuario.nombre} inició sesión con Google`,
     });
 
-    return { token: firmar(usuario, 'google'), usuario: publico(usuario, 'google'), contrasenaAnulada };
+    return {
+        token: firmar(usuario, 'google'),
+        usuario: publico(usuario, 'google'),
+        contrasenaAnulada: false,
+    };
 }
 
 //cuenta de cliente sin Google

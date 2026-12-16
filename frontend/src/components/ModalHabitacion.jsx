@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ETIQUETAS, ETIQUETAS_RESERVA, dinero, fechaCorta, noches, sumarDias, incluyeHabitacion, esCedula, correoOculto, etiquetaCuenta } from '../utils';
+import { imagenesHabitacion } from '../utils/habitacionImagen';
 import Factura from './Factura';
 
 const ACCIONES_POR_ESTADO = {
@@ -28,6 +29,7 @@ export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSo
   const [detalles, setDetalles] = useState([]);
   const [ocupado, setOcupado] = useState(false);
   const [ahora, setAhora] = useState(Date.now());
+  const [fotoActiva, setFotoActiva] = useState(0);
   const [form, setForm] = useState(() => FORM_VACIO(hoy, usuario, esCliente));
   const [registrado, setRegistrado] = useState(null);
   const [perfil, setPerfil] = useState(null);
@@ -189,6 +191,7 @@ export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSo
   const cantNoches = form.salida > form.entrada ? noches(form.entrada, form.salida) : 0;
   const segundos = bloqueo ? Math.max(0, Math.ceil((bloqueo.expiraEn - ahora) / 1000)) : 0;
   const delaHabitacion = reservas.filter((r) => incluyeHabitacion(r, h.id));
+  const fotos = imagenesHabitacion(h.tipo);
 
   return (
     <dialog ref={dialogo} className="modal" onClose={cerrar}
@@ -205,6 +208,21 @@ export default function ModalHabitacion({ habitacion: h, reservas, bloqueo, miSo
         </div>
         {(paso === 'info' || paso === 'form') && <span className="modal__estado">{ETIQUETAS[h.estado]}</span>}
       </div>
+
+      <figure className="modal__foto">
+        <img src={fotos[fotoActiva]} alt={`Habitación ${h.numero}, ${h.tipo}, vista ${fotoActiva + 1}`} />
+        <figcaption>Habitación {h.numero} · Vista {fotoActiva + 1} de {fotos.length}</figcaption>
+      </figure>
+      {fotos.length > 1 && (
+        <div className="modal__galeria" aria-label="Fotos de la habitación">
+          {fotos.map((foto, indice) => (
+            <button key={foto} type="button" className="modal__miniatura" aria-label={`Ver foto ${indice + 1}`}
+              aria-pressed={fotoActiva === indice} onClick={() => setFotoActiva(indice)}>
+              <img src={foto} alt="" />
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="modal__cuerpo">
         {reservando && (

@@ -81,13 +81,14 @@ export default function Login({ acceso = 'cliente', alEntrar, aviso, volver, cam
           {enviando ? 'Verificando…' : (registro ? 'Crear cuenta' : 'Entrar')}
         </button>
 
+        <div className="login__separador">o</div>
+        <a className="boton boton--google" href={`/api/auth/google?acceso=${acceso}`} aria-disabled={oauthProcesando}>
+          <span className="login__google-logo" aria-hidden="true">G</span>
+          {oauthProcesando ? 'Verificando cuenta de Google…' : 'Continuar con Google'}
+        </a>
+
         {esCliente && (
           <>
-            <div className="login__separador">o</div>
-            <a className="boton boton--google" href="/api/auth/google" aria-disabled={oauthProcesando}>
-              <span className="login__google-logo" aria-hidden="true">G</span>
-              {oauthProcesando ? 'Verificando cuenta de Google…' : 'Continuar con Google'}
-            </a>
             <p className="login__cambio">
               {registro ? '¿Ya tienes cuenta? ' : '¿No tienes cuenta? '}
               <button type="button" className="boton boton--texto" onClick={() => cambiarModo(registro ? 'entrar' : 'registro')}>

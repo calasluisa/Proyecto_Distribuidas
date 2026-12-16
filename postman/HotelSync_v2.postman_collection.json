@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "HotelSync v2 - API REST",
-    "description": "Parcial 2: API REST con JWT y roles, validaciones, transacciones ACID, auditoría y logs.\n\nOrden sugerido: 1) ejecutar los dos logins (guardan {{token}} y {{tokenAdmin}}), 2) probar el resto. Las reservas usan {{fechaEntrada}} y {{fechaSalida}}: cámbialas si ya están ocupadas.",
+    "description": "Coleccion lista para importar y ejecutar en Postman. Requiere MySQL con schema.sql y seed.sql cargados y el backend activo en http://localhost:3000. No requiere environment.\n\nOrden: carpeta 0 (publico), carpeta 1 (login de Ana, Carla, administrador y registro/login de cliente; guarda sus tokens), luego carpetas 2 a 7. Las reservas usan {{fechaEntrada}} y {{fechaSalida}}; ajustalas a fechas futuras disponibles. Las peticiones de creacion/modificacion cambian la base de datos. No ejecutes 'Resetear hotel (cuidado)' salvo que quieras cancelar todas las reservas vigentes.\n\nGuia completa: postman/INSTRUCCIONES.md.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -14,7 +14,23 @@
       "value": ""
     },
     {
+      "key": "tokenAna",
+      "value": ""
+    },
+    {
+      "key": "tokenCarla",
+      "value": ""
+    },
+    {
       "key": "tokenAdmin",
+      "value": ""
+    },
+    {
+      "key": "tokenCliente",
+      "value": ""
+    },
+    {
+      "key": "correoCliente",
       "value": ""
     },
     {
@@ -118,8 +134,12 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('login correcto', () => pm.response.to.have.status(200));",
-                  "pm.collectionVariables.set('token', pm.response.json().token);"
+                  "pm.test('login de Ana como recepcionista', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().usuario.rol).to.eql('recepcionista');",
+                  "});",
+                  "pm.collectionVariables.set('token', pm.response.json().token);",
+                  "pm.collectionVariables.set('tokenAna', pm.response.json().token);"
                 ]
               }
             }
@@ -145,7 +165,54 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"correo\": \"ana@hotelsync.com\",\n  \"contrasena\": \"Recep123*\"\n}",
+              "raw": "{\n  \"correo\": \"ana@hotelsync.com\",\n  \"contrasena\": \"Recep123*\",\n  \"acceso\": \"personal\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Login recepcionista (Carla)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('login de Carla como recepcionista', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().usuario.rol).to.eql('recepcionista');",
+                  "});",
+                  "pm.collectionVariables.set('tokenCarla', pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Valida una segunda cuenta de recepcionista y guarda su token por separado.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo\": \"carla@hotelsync.com\",\n  \"contrasena\": \"Recep123*\",\n  \"acceso\": \"personal\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -162,7 +229,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('login correcto', () => pm.response.to.have.status(200));",
+                  "pm.test('login del administrador', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().usuario.rol).to.eql('admin');",
+                  "});",
                   "pm.collectionVariables.set('tokenAdmin', pm.response.json().token);"
                 ]
               }
@@ -189,7 +259,100 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"correo\": \"admin@hotelsync.com\",\n  \"contrasena\": \"Admin123*\"\n}",
+              "raw": "{\n  \"correo\": \"admin@hotelsync.com\",\n  \"contrasena\": \"Admin123*\",\n  \"acceso\": \"personal\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Registrar cliente de prueba",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('cliente creado', () => pm.response.to.have.status(201));",
+                  "const respuesta = pm.response.json();",
+                  "pm.collectionVariables.set('correoCliente', respuesta.usuario.correo);",
+                  "pm.collectionVariables.set('tokenCliente', respuesta.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/registro",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "registro"
+              ]
+            },
+            "description": "Crea un cliente único por ejecución y guarda su token. Repetirla crea otra cuenta de prueba.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Cliente Postman\",\n  \"correo\": \"postman.{{$guid}}@example.com\",\n  \"contrasena\": \"Cliente#26\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Login cliente de prueba",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('login del cliente', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().usuario.rol).to.eql('cliente');",
+                  "});",
+                  "pm.collectionVariables.set('tokenCliente', pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Usa el correo guardado por 'Registrar cliente de prueba'.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo\": \"{{correoCliente}}\",\n  \"contrasena\": \"Cliente#26\",\n  \"acceso\": \"cliente\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -277,6 +440,114 @@
               ]
             },
             "description": ""
+          }
+        },
+        {
+          "name": "Perfil de Carla",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('perfil de Carla', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().rol).to.eql('recepcionista');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCarla}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/perfil",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "perfil"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Perfil del administrador",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('perfil de administrador', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().rol).to.eql('admin');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenAdmin}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/perfil",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "perfil"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Perfil del cliente de prueba",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('perfil de cliente', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().rol).to.eql('cliente');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCliente}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/perfil",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "perfil"
+              ]
+            }
           }
         }
       ]
@@ -1111,6 +1382,17 @@
       "item": [
         {
           "name": "Listar usuarios",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('el administrador puede listar usuarios', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [
@@ -1170,6 +1452,72 @@
               ]
             },
             "description": ""
+          }
+        },
+        {
+          "name": "Listar usuarios como Carla (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Carla no tiene permisos de administración', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCarla}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/usuarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "usuarios"
+              ]
+            },
+            "description": "Valida que otra cuenta de recepcionista también reciba 403."
+          }
+        },
+        {
+          "name": "Listar usuarios como cliente (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('El cliente no tiene permisos de administración', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCliente}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/usuarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "usuarios"
+              ]
+            },
+            "description": "Valida que una cuenta de cliente no acceda a la administración."
           }
         },
         {

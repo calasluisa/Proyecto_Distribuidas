@@ -5,6 +5,7 @@ const COOKIE_ESTADO = 'hotelsync_google_oauth';
 const URL_AUTORIZACION = 'https://accounts.google.com/o/oauth2/v2/auth';
 const URL_TOKEN = 'https://oauth2.googleapis.com/token';
 const URL_PERFIL = 'https://openidconnect.googleapis.com/v1/userinfo';
+const ACCESOS = ['cliente', 'personal'];
 
 function configuracion() {
     const clientId = process.env.GOOGLE_CLIENT_ID;
@@ -23,13 +24,15 @@ function cookieSegura(req) {
 
 function iniciar(req, res) {
     const { clientId, redirectUri } = configuracion();
+    const acceso = req.query.acceso || 'cliente';
+    if (!ACCESOS.includes(acceso)) throw HttpError.badRequest('El acceso debe ser cliente o personal.');
     const state = crypto.randomBytes(32).toString('base64url');
     const verifier = crypto.randomBytes(32).toString('base64url');
     const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
 
     res.setHeader(
         'Set-Cookie',
-        `${COOKIE_ESTADO}=${state}.${verifier}; Path=/auth/google/callback; HttpOnly; SameSite=Lax; Max-Age=300${cookieSegura(req)}`
+        `${COOKIE_ESTADO}=${state}.${verifier}.${acceso}; Path=/auth/google/callback; HttpOnly; SameSite=Lax; Max-Age=300${cookieSegura(req)}`
     );
 
     const url = new URL(URL_AUTORIZACION);
@@ -57,10 +60,10 @@ function validarEstado(req, res, state) {
         .map((parte) => parte.trim())
         .find((parte) => parte.startsWith(`${COOKIE_ESTADO}=`));
     const valor = cookie ? cookie.slice(COOKIE_ESTADO.length + 1) : '';
-    const [guardado, verifier] = valor.split('.');
+    const [guardado, verifier, acceso] = valor.split('.');
 
     limpiarCookie(req, res);
-    if (typeof state !== 'string' || !guardado || !verifier) {
+    if (typeof state !== 'string' || !guardado || !verifier || !ACCESOS.includes(acceso)) {
         throw HttpError.unauthorized('No se pudo validar el inicio de sesión con Google.');
     }
 
@@ -70,7 +73,7 @@ function validarEstado(req, res, state) {
         !crypto.timingSafeEqual(estadoRecibido, estadoGuardado)) {
         throw HttpError.unauthorized('No se pudo validar el inicio de sesión con Google.');
     }
-    return verifier;
+    return { verifier, acceso };
 }
 
 async function obtenerPerfil(code, verifier) {

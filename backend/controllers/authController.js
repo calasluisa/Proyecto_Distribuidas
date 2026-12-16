@@ -35,7 +35,7 @@ function iniciarGoogle(req, res, next) {
 
 async function callbackGoogle(req, res, next) {
     try {
-        const verifier = googleOAuth.validarEstado(req, res, req.query.state);
+        const { verifier, acceso } = googleOAuth.validarEstado(req, res, req.query.state);
         if (req.query.error) {
             return res.redirect(googleOAuth.redireccionFrontend({ error: 'cancelled' }));
         }
@@ -44,12 +44,12 @@ async function callbackGoogle(req, res, next) {
         }
 
         const perfilGoogle = await googleOAuth.obtenerPerfil(req.query.code, verifier);
-        const sesion = await authService.loginGoogle(perfilGoogle, contexto(req));
+        const sesion = await authService.loginGoogle(perfilGoogle, contexto(req), acceso);
         const ticket = authService.crearTicketGoogle(sesion);
         return res.redirect(googleOAuth.redireccionFrontend({ ticket }));
     } catch (err) {
         if (err instanceof HttpError) {
-            return res.redirect(googleOAuth.redireccionFrontend({ error: err.status === 403 ? 'personal' : 'failed' }));
+            return res.redirect(googleOAuth.redireccionFrontend({ error: err.status === 403 ? 'acceso' : 'failed' }));
         }
         return next(err);
     }

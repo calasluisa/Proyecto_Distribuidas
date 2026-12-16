@@ -37,7 +37,7 @@ export default function App() {
     if (errorGoogle) {
       const mensajes = {
         cancelled: 'Se canceló el inicio de sesión con Google.',
-        personal: 'Las cuentas del personal inician sesión con correo y contraseña en el acceso del personal.',
+        acceso: 'La cuenta de Google no corresponde al acceso seleccionado.',
       };
       setAvisoLogin(mensajes[errorGoogle] || 'No se pudo iniciar sesión con Google. Intenta de nuevo.');
       return;

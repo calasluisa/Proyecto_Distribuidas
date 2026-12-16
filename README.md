@@ -66,6 +66,11 @@ Levanta MySQL y el backend (con el frontend ya compilado) con un solo comando, s
    ```
    La primera vez MySQL carga `schema.sql` y `seed.sql` (tarda unos segundos). El backend espera a que la base esté lista.
 4. Abrir **http://localhost:3000**. Los usuarios de prueba son los de la sección 4.
+5. Comprueba que ambos servicios estén `healthy` con `docker compose ps` y que la API responda en
+   `http://localhost:3000/api/salud`. Inicia sesión con Ana o el administrador, abre una tarjeta para ver la imagen de
+   referencia y prueba una reserva con fechas futuras. Cada tipo de habitación tiene tres imágenes locales en
+   `frontend/src/assets/habitaciones/`, nombradas `<tipo>_01.jpg`, `<tipo>_02.jpg` y `<tipo>_03.jpg`; la galería no
+   requiere internet ni servicios externos.
 
 | Acción | Comando |
 |---|---|
@@ -74,6 +79,7 @@ Levanta MySQL y el backend (con el frontend ya compilado) con un solo comando, s
 | Detener (conserva los datos) | `docker compose down` |
 | Reiniciar la base desde cero | `docker compose down -v` y luego `docker compose up -d` |
 | Reconstruir tras cambiar código | `docker compose up -d --build` |
+| Verificar la API | `Invoke-RestMethod http://localhost:3000/api/salud` (PowerShell) |
 | Entrar a MySQL desde Workbench | `127.0.0.1`, puerto **3307**, usuario `hotelsync` y la clave de `.env` |
 | Pruebas (desde la carpeta `backend`) | `npm install` una vez, luego `npm run probar` |
 | Prueba UDP (dentro del contenedor) | `docker compose exec backend node pruebas/udp.js` |
@@ -89,6 +95,8 @@ Notas:
 - La imagen solo lleva dependencias de producción y corre sin permisos de administrador. Por eso las pruebas se ejecutan
   desde el equipo y no dentro del contenedor.
 - Para Google OAuth, la URL de retorno sigue siendo `http://localhost:3000/auth/google/callback`.
+- Para probar Google dentro de Docker, completa `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` en el `.env` de la raíz y
+  registra esa misma URL de retorno en Google Cloud Console.
 - Sin Docker, todo sigue funcionando como antes con las secciones 1 a 3 (`backend/.env` y `npm start`).
 
 ## 1. Base de datos (MySQL Workbench)
@@ -137,10 +145,11 @@ Para Google, configura `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`. En Google Cl
 
 No hay registro público por formulario: el administrador gestiona las cuentas con rol administrador, recepcionista o cliente en
 Administración > Usuarios.
-También se puede iniciar sesión con Google; el primer acceso con un correo verificado crea una cuenta de cliente. Después de
-cada inicio de sesión Google que no tenga contraseña local configurada, aparece un formulario obligatorio antes de navegar:
-la persona elige su propia contraseña de exactamente 8 caracteres, con mayúscula, minúscula, número y símbolo. No se asigna
-una contraseña derivada del correo. El administrador puede editar, desactivar o eliminar cuentas.
+También se puede iniciar sesión con Google desde el acceso de clientes o de personal. Si el correo de Google está verificado
+y coincide con una cuenta activa, entra a esa misma cuenta y conserva su rol y contraseña local. Un correo sin cuenta solo
+puede crear una cuenta de cliente desde el acceso de clientes. Las cuentas nuevas creadas con Google deben configurar una
+contraseña local antes de usar el login normal; el sistema no asigna contraseñas derivadas del correo. El administrador puede
+editar, desactivar o eliminar cuentas.
 Para generar un hash a mano: `cd backend && npm run hash -- "MiClave"`.
 
 ## Flujo de pantallas
@@ -161,8 +170,8 @@ Todas las rutas (menos las rutas públicas de salud, autenticación e inicio OAu
 | `GET /api/salud` | público | estado del servicio y de la base |
 | `GET /api/publico/disponibilidad` | público | conteo de disponibles hoy, total y por tipo |
 | `POST /api/auth/login` | público | `{ correo, contrasena }` -> `{ token, usuario }` |
-| `GET /api/auth/google` | público | inicia OAuth 2.0 con Google |
-| `GET /auth/google/callback` | público | callback de Google; valida la identidad y crea una cuenta de cliente si no existe |
+| `GET /api/auth/google?acceso=cliente\|personal` | público | inicia OAuth 2.0 para el tipo de acceso elegido |
+| `GET /auth/google/callback` | público | valida el correo de Google y autentica la cuenta existente correspondiente; solo crea clientes nuevos desde el acceso de clientes |
 | `POST /api/auth/google/intercambiar` | público | intercambia un ticket de un solo uso por `{ token, usuario }` |
 | `GET /api/auth/perfil` | autenticado | datos del usuario del token |
 | `PUT /api/auth/contrasena` | autenticado | establece o cambia contraseña propia; requiere Google reciente o contraseña actual |
@@ -296,12 +305,13 @@ en 0 al terminar.
   que no vean actividad interna ni detalles de otros huéspedes y que el listado se filtre por correo.
 - **Contraseña local:** `cd backend && npm run probar:cuenta`. Verifica establecimiento desde Google, rechazo de claves débiles
   y exigencia de la contraseña actual en cambios desde una sesión local.
-- **Google solo para clientes:** `cd backend && npm run probar:google`. Comprueba que el personal no entre con Google y que
-  se anule la contraseña previa la primera vez que una cuenta registrada con correo entra con Google.
+- **Google y roles:** `cd backend && npm run probar:google`. Comprueba correos verificados, acceso correcto de admin,
+  recepcionistas y clientes, rechazo al elegir el acceso equivocado y conservación de las contraseñas locales existentes.
 - **UDP:** `cd backend && npm run probar:udp`. Comprueba que el servicio responda en loopback con conteos agregados y rechace
   mensajes distintos de `DISPONIBILIDAD`.
-- **Postman:** importa `postman/HotelSync_v2.postman_collection.json`. Ejecuta primero los dos logins: guardan `{{token}}` y
-  `{{tokenAdmin}}` automáticamente. Si repites la colección, los "Crear" devuelven 409 porque los datos ya existen (es lo esperado).
+- **Postman:** importa `postman/HotelSync_v2.postman_collection.json`. La carpeta de autenticación prueba Ana, Carla, admin y
+  un cliente que crea con correo único; guarda automáticamente sus tokens. Algunas peticiones de creación con datos fijos pueden
+  devolver 409 al repetirlas porque el registro ya existe.
 
 ## 11. Guion de demostración
 
@@ -375,12 +385,14 @@ en 0 al terminar.
 - La pantalla de inicio tiene dos entradas:
   - **Clientes** ("Iniciar sesión" o "Reserva tu habitación"): entran con correo y contraseña o con Google. Desde ahí
     pueden **crear su cuenta** (`POST /api/auth/registro`), que siempre queda con rol `cliente`.
-  - **Personal del hotel**: solo correo y contraseña. Sin Google ni registro; las cuentas las crea el administrador.
-- `POST /api/auth/login` acepta `acceso: "cliente" | "personal"`. Si la contraseña es correcta pero la entrada no
-  corresponde, responde 403 indicando la entrada correcta; si la contraseña es errónea, el mensaje es genérico.
-- **Google solo para clientes.** Si el correo es de un admin o recepcionista, se rechaza y queda en la auditoría.
-- Si alguien entra con Google por primera vez a una cuenta creada con contraseña, Google demuestra que el correo es suyo:
-  se anula la contraseña anterior, se cierran sus otras sesiones y se le pide crear una nueva.
+  - **Personal del hotel**: entra con correo y contraseña o con Google usando el acceso de personal; las cuentas las crea
+    el administrador y Google no crea cuentas de personal automáticamente.
+- `POST /api/auth/login` acepta `acceso: "cliente" | "personal"`. El acceso de Google también conserva esa selección durante
+  el callback OAuth. Si la cuenta no corresponde al acceso elegido, responde con error sin cambiar el rol.
+- Google solo autentica un usuario existente cuando el proveedor confirma el correo y coincide con el de la cuenta activa.
+  El usuario conserva su rol y contraseña local. Un correo sin cuenta solo puede crear un cliente desde el acceso de clientes.
+- Las cuentas nuevas creadas con Google no tienen contraseña local hasta que su titular configure una; las cuentas existentes
+  conservan su contraseña, por lo que Google no la cambia ni cierra otras sesiones.
 - El registro no acepta un correo que ya pertenece a un cliente del hotel, para no vincular datos ajenos; esa persona
   puede entrar con Google con ese correo.
 - **Administración > Usuarios** se divide en **Personal** (crear, editar, desactivar, eliminar; roles admin o
